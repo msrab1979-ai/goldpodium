@@ -25,7 +25,7 @@ import { useAuth } from '../../context/AuthContext'
 import { withPortalView } from '../../hooks/useSchoolId'
 import { validasiPendaftaran } from '../../utils/validasiPendaftaran'
 import { kiraKategori, senaraiKategoriLayak, padanJantina, warnaBadgeKategori } from '../../utils/kategoriUtils'
-import { acaraIsKumpulan, hadRelay, sahSaizPasukan, teksSaizPasukan } from '../../utils/hadAcaraUtils'
+import { acaraIsKumpulan, hadRelay, sahSaizPasukan, teksSaizPasukan, semakKuotaJantina, teksKuotaJantina } from '../../utils/hadAcaraUtils'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 
@@ -943,6 +943,14 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
     }
     if (selected.length === 0) return setErr('Pilih sekurang-kurangnya seorang atlet.')
 
+    // Kuota L/P acara campuran — semak SEMUA pilihan serentak (validasi per atlet tak nampak pilihan lain)
+    const jantinaOf = noKP => atletSekolah.find(a => a.noKP === noKP)?.jantina
+    const mesejKuota = semakKuotaJantina(acara, {
+      sediaAda: pendaftaranList.filter(p => p.acaraIds?.includes(aceraId)).map(p => p.jantina || jantinaOf(p.noKP)),
+      dipilih: selected.map(jantinaOf),
+    })
+    if (mesejKuota) return setErr(mesejKuota)
+
     const kejohananId = kejohanan.id
 
     setValidating(true)
@@ -1088,6 +1096,7 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
               <h2 className="text-sm font-bold text-gray-800">Daftar ke Acara</h2>
               <p className="text-xs text-gray-500 mt-0.5 font-semibold">
                 {acara.namaAcara} — Kat {acara.kategoriKod} {acara.jantina==='L'?'Lelaki':acara.jantina==='P'?'Perempuan':'Campuran'}
+                {acara.kuotaJantina && ` · Kuota ${teksKuotaJantina(acara)}`}
               </p>
             </div>
             <button onClick={onClose} className="text-gray-400 hover:text-gray-700 text-2xl leading-none">×</button>
@@ -2001,7 +2010,10 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                           {lorong:'bg-blue-50 border-blue-200 text-blue-700',mass_start:'bg-cyan-50 border-cyan-200 text-cyan-700',padang_lompat:'bg-green-50 border-green-200 text-green-700',padang_balin:'bg-orange-50 border-orange-200 text-orange-700',relay:'bg-purple-50 border-purple-200 text-purple-700'}[acara.jenisAcara]||'bg-gray-50 border-gray-200 text-gray-600'
                         }`}>{jenisShort[acara.jenisAcara] || acara.jenisAcara}</span>
                       </div>
-                      <p className="text-[9px] font-mono text-gray-400 mt-0.5">{aceraId}</p>
+                      <p className="text-[9px] font-mono text-gray-400 mt-0.5">
+                        {aceraId}
+                        {acara.kuotaJantina && <span className="ml-1.5 font-sans font-bold text-purple-700">Kuota {teksKuotaJantina(acara)}</span>}
+                      </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
@@ -2130,6 +2142,20 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
 
                       if (isRelayAcara2 && !pasukanUntukBatch) {
                         setInlineErr(p => ({ ...p, [aceraId]: `Had pasukan relay sudah penuh (maks ${PASUKAN_LABELS.length} pasukan).` }))
+                        setInlineSaving(p => ({ ...p, [aceraId]: false }))
+                        return
+                      }
+
+                      // Kuota L/P acara campuran (data pendaftaran TERKINI dari pendSnap)
+                      const jantinaOf = noKP => atletSekolah.find(a => a.noKP === noKP)?.jantina
+                      const mesejKuota = semakKuotaJantina(acara, {
+                        sediaAda: pendSnap.docs.map(d => d.data())
+                          .filter(p => (p.acaraIds || []).includes(aceraId) && p.kodSekolah === kodSekolah)
+                          .map(p => p.jantina || jantinaOf(p.noKP)),
+                        dipilih: [...selSet].map(jantinaOf),
+                      })
+                      if (mesejKuota) {
+                        setInlineErr(p => ({ ...p, [aceraId]: mesejKuota }))
                         setInlineSaving(p => ({ ...p, [aceraId]: false }))
                         return
                       }

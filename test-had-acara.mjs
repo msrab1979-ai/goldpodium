@@ -1,5 +1,5 @@
 // Ujian P6 — hadAcaraUtils (node test-had-acara.mjs)
-import { acaraIsKumpulan, katRelay, hadRelay, sahSaizPasukan, teksSaizPasukan } from './src/utils/hadAcaraUtils.js'
+import { acaraIsKumpulan, katRelay, hadRelay, sahSaizPasukan, teksSaizPasukan, semakKuotaJantina, teksKuotaJantina } from './src/utils/hadAcaraUtils.js'
 
 let lulus = 0, gagal = 0
 const t = (n, c) => { c ? lulus++ : (gagal++, console.log('GAGAL:', n)) }
@@ -37,6 +37,19 @@ t('4 sah tanpa simpanan', sahSaizPasukan(4, h1))
 t('5 tak sah tanpa simpanan', !sahSaizPasukan(5, h1))
 t('4..6 sah dgn simpanan 2', sahSaizPasukan(4, h2) && sahSaizPasukan(6, h2) && !sahSaizPasukan(3, h2) && !sahSaizPasukan(7, h2))
 t('teks saiz', teksSaizPasukan(h1) === '4' && teksSaizPasukan(h2) === '4–6')
+
+// semakKuotaJantina (P5)
+const indiv = { jenisAcara: 'lorong', jantina: 'C', kuotaJantina: { L: 1, P: 1 } }
+t('tiada kuota = bebas', semakKuotaJantina({ jenisAcara: 'lorong' }, { dipilih: ['L', 'L', 'L'] }) === null)
+t('individu 1L+1P lulus', semakKuotaJantina(indiv, { dipilih: ['L', 'P'] }) === null)
+t('individu L kedua ditolak', /lelaki penuh/.test(semakKuotaJantina(indiv, { sediaAda: ['L'], dipilih: ['L'] }) || ''))
+t('individu P selepas L ok', semakKuotaJantina(indiv, { sediaAda: ['L'], dipilih: ['P'] }) === null)
+t('unit rumah dalam mesej', /setiap rumah/.test(semakKuotaJantina(indiv, { dipilih: ['P', 'P'] }, 'rumah') || ''))
+const relayC = { jenisAcara: 'relay', jantina: 'C', kuotaJantina: { L: 2, P: 2 } }
+t('relay 2L+2P lulus', semakKuotaJantina(relayC, { dipilih: ['L', 'P', 'L', 'P'] }) === null)
+t('relay 3L+1P ditolak', /sekurang-kurangnya 2 lelaki \+ 2 perempuan/.test(semakKuotaJantina(relayC, { dipilih: ['L', 'L', 'L', 'P'] }) || ''))
+t('relay dgn simpanan 3L+3P lulus', semakKuotaJantina(relayC, { dipilih: ['L', 'L', 'L', 'P', 'P', 'P'] }) === null)
+t('teks kuota', teksKuotaJantina(relayC) === '2 L + 2 P setiap pasukan' && teksKuotaJantina(indiv) === '1 L + 1 P' && teksKuotaJantina({}) === '')
 
 console.log(`${lulus}/${lulus + gagal} lulus`)
 process.exit(gagal ? 1 : 0)

@@ -52,3 +52,31 @@ export function sahSaizPasukan(n, info) {
 export function teksSaizPasukan(info) {
   return info.simpanan > 0 ? `${info.saiz}–${info.saiz + info.simpanan}` : `${info.saiz}`
 }
+
+// ─── Kuota jantina acara campuran (acara.kuotaJantina = { L, P }) ─────────────
+// Individu: MAKS L / P setiap sekolah (sediaAda + dipilih).
+// Relay:    SEKURANG-KURANGNYA L / P dalam setiap pasukan (dipilih sahaja).
+// Tiada kuotaJantina = bebas (tingkah laku asal). Pulang mesej ralat atau null.
+const labelJ = { L: 'lelaki', P: 'perempuan' }
+
+export function semakKuotaJantina(acara, { sediaAda = [], dipilih = [] } = {}, unit = 'sekolah') {
+  const k = acara?.kuotaJantina
+  if (!k) return null
+  const kira = (list, j) => list.filter(x => x === j).length
+  if (acaraIsKumpulan(acara)) {
+    const kurang = ['L', 'P'].filter(j => Number(k[j]) > 0 && kira(dipilih, j) < Number(k[j]))
+    return kurang.length ? `Setiap pasukan perlu sekurang-kurangnya ${Number(k.L) || 0} lelaki + ${Number(k.P) || 0} perempuan.` : null
+  }
+  for (const j of ['L', 'P']) {
+    if (k[j] == null || k[j] === '') continue
+    const jumlah = kira(sediaAda, j) + kira(dipilih, j)
+    if (jumlah > Number(k[j])) return `Kuota ${labelJ[j]} penuh — maks ${Number(k[j])} ${labelJ[j]} setiap ${unit} untuk acara ini.`
+  }
+  return null
+}
+
+export function teksKuotaJantina(acara) {
+  const k = acara?.kuotaJantina
+  if (!k) return ''
+  return `${Number(k.L) || 0} L + ${Number(k.P) || 0} P${acaraIsKumpulan(acara) ? ' setiap pasukan' : ''}`
+}

@@ -42,7 +42,7 @@
 
 import { db } from '../firebase/config'
 import { senaraiKategoriLayak } from './kategoriUtils'
-import { acaraIsKumpulan, hadRelay } from './hadAcaraUtils'
+import { acaraIsKumpulan, hadRelay, semakKuotaJantina } from './hadAcaraUtils'
 import {
   collection, query, where,
   getDocs, getDoc, doc, getCountFromServer,
@@ -557,6 +557,17 @@ export async function validasiPendaftaran({
   // GATE 4 — Jantina match
   result = await gate4_jantina(schoolId, noKP, aceraId, kejohananId)
   if (!result.valid) return result
+
+  // GATE KUOTA — acara campuran individu: maks L / P setiap sekolah (acara.kuotaJantina).
+  // Relay disemak pada komposisi pasukan (PengurusDashboard), bukan per atlet.
+  if (acaraBaruData.kuotaJantina && !acaraIsKumpulan(acaraBaruData)) {
+    const pendSek = await getDocs(query(pendCol(schoolId, kejohananId), where('kodSekolah', '==', kodSekolah)))
+    const sediaAda = pendSek.docs.map(d => d.data())
+      .filter(p => (p.acaraIds || []).includes(aceraId) && p.noKP !== noKP)
+      .map(p => p.jantina)
+    const mesej = semakKuotaJantina(acaraBaruData, { sediaAda, dipilih: [jantina] })
+    if (mesej) return { valid: false, gate: 'GATE_KUOTA', mesej, had: 0, semasa: 0 }
+  }
 
   // GATE 5 — Skip dalam GP (semua atlet dalam tenant = satu organisasi)
   result = await gate5_kategoriSekolah()
