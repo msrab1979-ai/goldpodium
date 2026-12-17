@@ -1511,7 +1511,7 @@ function WaConfigPanel({ schoolId, kejId }) {
             </svg>
             <p className="text-[10px] text-blue-700 leading-relaxed">
               <strong>Tetapan Bilangan Finalis & Cubaan Padang</strong> telah dipindahkan ke
-              {' '}<strong>Kategori → Tab Tetapan Final</strong> — ditetapkan per kategori (L12, L15, dll) untuk lebih tepat.
+              {' '}<strong>Acara &amp; Jadual → Tab Tetapan Final</strong> — ditetapkan per acara.
             </p>
           </div>
 
@@ -3206,6 +3206,68 @@ function SlotKhas({ schoolId, kejId, tarikhHari }) {
 
 // ─── Halaman Utama ────────────────────────────────────────────────────────────
 
+// ─── Kunci Tetapan Final ───────────────────────────────────────────────────────
+// Tetapan Final perlukan acara bersaringan (BH/BT disimpan ikut aceraId saringan).
+// Tiada acara → papar langkah yang belum siap. Semua Terus Final → tiada apa perlu diset.
+
+const PERINGKAT_SARINGAN = ['saringan_qf', 'saringan_sf', 'separuh_akhir', 'saringan']
+
+function KunciTetapanFinal({ kategoriList, acaraList, loading, onBinaAcara, onBinaKategori }) {
+  if (loading) return <div className="py-16 text-center text-sm text-gray-400">Memuatkan…</div>
+
+  if (acaraList.length > 0) {
+    return (
+      <div className="bg-white border border-green-200 rounded-2xl p-8 max-w-xl mx-auto flex flex-col items-center gap-3 text-center">
+        <svg className="w-14 h-14 text-green-700" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" /><path strokeLinecap="round" strokeLinejoin="round" d="M7.5 12.5l3 3 6-6.5" />
+        </svg>
+        <h2 className="text-xl font-extrabold text-gray-900">Tiada apa perlu diset</h2>
+        <p className="text-sm text-gray-600">Semua acara Terus Final. Tetapan Final hanya untuk acara bersaringan.</p>
+      </div>
+    )
+  }
+
+  const bilBertarikh = acaraList.filter(a => a.tarikhAcara).length
+  const langkah = [
+    { tajuk: 'Kategori', siap: kategoriList.length > 0, info: kategoriList.length > 0 ? `${kategoriList.length} siap` : 'belum ada' },
+    { tajuk: 'Acara', siap: acaraList.length > 0, info: acaraList.length > 0 ? `${acaraList.length} siap` : 'belum ada' },
+    { tajuk: 'Jadual', siap: bilBertarikh > 0, info: '' },
+    { tajuk: 'Tetapan Final', siap: false, info: '' },
+  ]
+  const semasa = langkah.findIndex(l => !l.siap)
+  const keKategori = kategoriList.length === 0
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-2xl p-6 sm:p-9 max-w-xl mx-auto flex flex-col items-center gap-5 text-center">
+      <svg className="w-14 h-14 text-gray-400" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 018 0v4" />
+      </svg>
+      <h2 className="text-2xl font-extrabold text-gray-900">{keKategori ? 'Bina kategori dulu' : 'Bina acara dulu'}</h2>
+      <ol className="w-full flex flex-col gap-2.5 text-left">
+        {langkah.map((l, i) => (
+          <li key={l.tajuk} className={`flex items-center gap-3.5 rounded-xl px-4 py-3.5 ${
+            l.siap ? 'bg-green-50' : i === semasa ? 'bg-blue-50 border-2 border-[#003399]' : 'bg-gray-50 text-gray-500'
+          }`}>
+            <span className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 font-extrabold ${
+              l.siap ? 'bg-green-700 text-white' : i === semasa ? 'bg-[#003399] text-white' : 'bg-gray-200 text-gray-600'
+            }`}>
+              {l.siap
+                ? <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                : i + 1}
+            </span>
+            <b className="flex-1 text-[15px]">{l.tajuk}</b>
+            {l.info && <span className={`text-sm font-semibold ${l.siap ? 'text-green-800' : 'text-red-700'}`}>{l.info}</span>}
+          </li>
+        ))}
+      </ol>
+      <button onClick={keKategori ? onBinaKategori : onBinaAcara}
+        className="w-full min-h-[56px] bg-[#003399] hover:bg-[#002277] text-white text-base font-bold rounded-xl transition-colors">
+        {keKategori ? 'Bina Kategori →' : 'Bina Acara →'}
+      </button>
+    </div>
+  )
+}
+
 export default function AcaraSetup() {
   const navigate   = useNavigate()
   const { userData, logout } = useAuth()
@@ -3551,9 +3613,13 @@ export default function AcaraSetup() {
         </div>
       )}
 
-      {/* Tab: Tetapan Final */}
+      {/* Tab: Tetapan Final — dikunci sampai ada acara bersaringan */}
       {selectedKej && activeTab === 'final' && (
-        <TetapanFinal kategoriList={kategoriList} schoolId={schoolId} kejId={kejId} />
+        acaraList.some(a => PERINGKAT_SARINGAN.includes(a.peringkat))
+          ? <TetapanFinal kategoriList={kategoriList} schoolId={schoolId} kejId={kejId} />
+          : <KunciTetapanFinal kategoriList={kategoriList} acaraList={acaraList} loading={loading}
+              onBinaAcara={() => setActiveTab('setup')}
+              onBinaKategori={() => navigate(`/admin/kejohanan/${kejId}/kategori`)} />
       )}
 
       {/* Tab: Setup Lorong dan Heat */}

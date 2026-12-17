@@ -1272,7 +1272,7 @@ function JanaFinalModal({ acara, heatList, kejohananId, onClose, onGenerated, se
                   {bestTime > 0 ? ` + <strong>${bestTime}</strong> wildcard best time` : ''}
                 </p>
                 <p className="text-blue-500 text-[10px]">
-                  Tetapan diambil dari Tetapan Final Admin (KategoriSetup)
+                  Tetapan diambil dari Acara &amp; Jadual → Tetapan Final
                 </p>
               </>
             )}

@@ -270,12 +270,12 @@ const LANGKAH = {
     {
       no: '19',
       tajuk: 'Tetapan Finalis',
-      penerangan: 'Berapa atlet layak dari setiap heat ke final. Boleh biar default — sistem sudah ada nilai standard.',
-      lokasi: 'Utama → Tetapan',
-      cara: ['Set bilangan layak per heat (bestHeat)', 'Set bilangan wildcard masa terbaik (bestTime)', 'Boleh override untuk acara tertentu'],
+      penerangan: 'Berapa atlet layak dari setiap heat ke final. Tab ini dibuka selepas ada acara bersaringan.',
+      lokasi: 'Pengurusan → Acara & Jadual → Tetapan Final',
+      cara: ['Bina acara dahulu (tab dikunci sehingga ada acara bersaringan)', 'Set bilangan layak per heat (bestHeat)', 'Set bilangan wildcard masa terbaik (bestTime)'],
       visual: 'toggle',
-      adminPath: '/admin/tetapan',
-      label: 'Pergi ke Tetapan',
+      kejPath: 'acara',
+      label: 'Pergi ke Acara & Jadual',
     },
     {
       no: '20',

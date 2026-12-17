@@ -1099,7 +1099,6 @@ export default function KategoriSetup() {
   const [modal, setModal]       = useState(null)
   const [delTarget, setDelTarget] = useState(null)
   const [filterJenis, setFilterJenis] = useState('semua')
-  const [activeTab, setActiveTab] = useState('kategori')
   const [jenisList, setJenisList] = useState([])
   const [docJenisAda, setDocJenisAda] = useState(false)
   const [jenisMuat, setJenisMuat] = useState(false)
@@ -1223,37 +1222,18 @@ export default function KategoriSetup() {
             <p className="text-xs text-gray-400 mt-0.5">{ctx.namaKejohanan || ctx.nama || 'Kejohanan'} · {modRumah ? 'Sukan Tahunan (Rumah Sukan)' : 'Standard MSSD / MSSM'}</p>
           </div>
         </div>
-        {activeTab === 'kategori' && (
-          <button onClick={() => setModal({ mode: 'add' })}
-            className="flex items-center gap-2 px-4 py-2 bg-[#003399] text-white text-xs font-bold rounded-lg hover:bg-[#002288] shadow-sm">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-            </svg>
-            Tambah Kategori
-          </button>
-        )}
+        <button onClick={() => setModal({ mode: 'add' })}
+          className="flex items-center gap-2 px-4 py-2 bg-[#003399] text-white text-xs font-bold rounded-lg hover:bg-[#002288] shadow-sm">
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          Tambah Kategori
+        </button>
       </div>
 
-      {/* Tab Bar */}
-      <div className="flex rounded-xl border border-gray-200 overflow-hidden text-xs bg-white w-fit shadow-sm">
-        {[
-          { key: 'kategori', label: 'Senarai Kategori' },
-          { key: 'final',    label: 'Tetapan Final' },
-        ].map(t => (
-          <button key={t.key} onClick={() => setActiveTab(t.key)}
-            className={`px-5 py-2.5 font-semibold transition-colors border-r border-gray-200 last:border-r-0 ${
-              activeTab === t.key ? 'bg-[#003399] text-white' : 'text-gray-500 hover:bg-gray-50'
-            }`}>
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {/* Tetapan Final kini di Acara & Jadual sahaja (perlukan acara + heat) */}
 
-      {activeTab === 'final' && (
-        <TetapanFinal kategoriList={list} schoolId={schoolId} kejId={kejId} />
-      )}
-
-      {activeTab !== 'kategori' ? null : !jenisMuat ? (
+      {!jenisMuat ? (
         <div className="py-16 text-center text-sm text-gray-400">Memuatkan…</div>
       ) : tunjukPantas ? (
         <KategoriPantas modRumah={modRumah} jenisList={jenisList}
