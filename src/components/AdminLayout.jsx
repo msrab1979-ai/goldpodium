@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { viewSchool } from '../hooks/useSchoolId'
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import { db } from '../firebase/config'
+import { bacaModTenant, istilah, MOD_RUMAH } from '../utils/modTenant'
 
 const NAV = [
   {
@@ -73,6 +74,21 @@ export default function AdminLayout({ children }) {
     ? (() => { try { return JSON.parse(sessionStorage.getItem('gp_view_school') || '{}').namaSekolah || '' } catch { return '' } })()
     : null
   const namaSekolah = viewNamaSekolah || userData?.name || 'Admin'
+
+  // Mod tenant (rumah/sekolah) — tukar label menu "Daftar Sekolah" sahaja
+  const tenantId = (isSuperadmin && viewSchool().schoolId) || userData?.schoolId || ''
+  const [modTenant, setModTenant] = useState(null)
+  useEffect(() => {
+    let batal = false
+    const muat = () => bacaModTenant(tenantId).then(m => { if (!batal) setModTenant(m) })
+    muat()
+    window.addEventListener('gp-mod-tenant', muat)
+    return () => { batal = true; window.removeEventListener('gp-mod-tenant', muat) }
+  }, [tenantId])
+  function labelMenu(item) {
+    if (item.path === '/admin/sekolah') return istilah(modTenant).menu
+    return item.label
+  }
 
   function isActive(path) {
     if (path === '/admin') return location.pathname === '/admin'
@@ -156,8 +172,8 @@ export default function AdminLayout({ children }) {
                       : 'text-white/60 hover:bg-white/8 hover:text-white'
                   }`}
                 >
-                  <span className="text-base leading-none">{item.icon}</span>
-                  <span>{item.label}</span>
+                  <span className="text-base leading-none">{item.path === '/admin/sekolah' && modTenant === MOD_RUMAH ? '🏠' : item.icon}</span>
+                  <span>{labelMenu(item)}</span>
                 </button>
               ))}
             </div>

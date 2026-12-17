@@ -19,6 +19,18 @@ sukan boleh guna RUMAH MERAH/BIRU dll.
 - **JANGAN** sentuh data mssdppki; JANGAN ubah kod/doc ID kategori (`BPL12` — putus
   rujukan acara/heat/medal). Detail penuh: memori `project_jenis_institusi_dinamik.md`.
 
+## Mod Rumah Sukan / Antara Sekolah (deployed 2026-12-17)
+- Medan `tetapan/jenisSekolah.mod` = `'rumah'` | `'sekolah'`. TIADA = sekolah (tenant lama
+  tiada perubahan). Util `src/utils/modTenant.js` (`istilah`, `bacaModTenant`, `setCacheMod`).
+- Skrin `PilihJenisKejohanan` (SekolahSetup) muncul HANYA bila doc jenis wujud + tiada `mod`
+  + `list:[]` + 0 sekolah. Rumah → `list:['RUMAH SUKAN']` + `CiptaRumahPantas` (kod/BIB/PIN
+  auto, PDF PIN sekali papar). Antara Sekolah → `list:['SR','SM']`. PPKI DIBUANG dari pilihan.
+- Mod rumah = LABEL sahaja: data kekal `sekolah/{kod}` + `kodSekolah`; tambah medan `warna`.
+  Menu "Daftar Sekolah" → "Rumah Sukan" (AdminLayout). Panel jenis disorok.
+- Undo: link "↺ Tukar jenis kejohanan" (header SekolahSetup) — HANYA bila 0 sekolah/rumah;
+  set `list:[]` + `deleteField(mod)` → skrin pilihan muncul semula.
+- Belum: templat kategori/acara, label Medal Tally/PP/landing, senarai semak Dashboard.
+
 ## Stack
 - React + Vite + TailwindCSS
 - Firebase Firestore (multi-tenant: `tenants/{schoolId}/...`)

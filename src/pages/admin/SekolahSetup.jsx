@@ -13,6 +13,10 @@ import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
 import PasswordInput from '../../components/ui/PasswordInput'
 import { hashPin } from '../../utils/hashPin'
+import {
+  MOD_RUMAH, MOD_SEKOLAH, JENIS_RUMAH, WARNA_RUMAH, istilah, setCacheMod,
+  kodDariNama, prefixDariNama,
+} from '../../utils/modTenant'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 
@@ -469,20 +473,37 @@ function FormField({ label, required, hint, children }) {
 
 // ─── Modal Tambah / Edit ──────────────────────────────────────────────────────
 
-function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FALLBACK, schoolId }) {
+function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FALLBACK, schoolId, modRumah = false }) {
   const isEdit  = !!initial
-  const [form,  setForm]  = useState(initial ?? EMPTY_FORM)
+  const ist     = istilah(modRumah ? MOD_RUMAH : MOD_SEKOLAH)
+  const [form,  setForm]  = useState(initial ?? (modRumah
+    ? { ...EMPTY_FORM, kategori: JENIS_RUMAH, negeri: '', daerah: '', warna: WARNA_RUMAH[0].hex }
+    : EMPTY_FORM))
   const [busy,  setBusy]  = useState(false)
   const [err,   setErr]   = useState('')
+  // Mod rumah (tambah): kod + prefix BIB auto dari nama sehingga admin ubah sendiri
+  const [autoKod, setAutoKod] = useState(modRumah && !isEdit)
+  const [autoBib, setAutoBib] = useState(modRumah && !isEdit)
 
   function set(k, v) { setForm(f => ({ ...f, [k]: v })) }
+
+  function setNama(v) {
+    setForm(f => ({
+      ...f,
+      namaSekolah: v,
+      ...(autoKod ? { kodSekolah: kodDariNama(v) } : {}),
+      ...(autoBib ? { bibPrefix: prefixDariNama(v) } : {}),
+    }))
+  }
+
+  const dataWarna = modRumah ? { warna: form.warna || '' } : {}
 
   async function handleSubmit(e) {
     e.preventDefault()
     setErr('')
 
-    if (!form.kodSekolah.trim())  return setErr('Kod Sekolah diperlukan.')
-    if (!form.namaSekolah.trim()) return setErr('Nama Sekolah diperlukan.')
+    if (!form.kodSekolah.trim())  return setErr(`${ist.kod} diperlukan.`)
+    if (!form.namaSekolah.trim()) return setErr(`${ist.nama} diperlukan.`)
     if (!form.bibPrefix.trim())   return setErr('Bib Prefix diperlukan.')
     if (!isEdit && !/^\d{6}$/.test(form.pin)) return setErr('PIN mesti 6 digit angka.')
     if (isEdit && form.pin && !/^\d{6}$/.test(form.pin)) return setErr('PIN mesti tepat 6 digit angka.')
@@ -547,6 +568,7 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
           bibMula:     Number(form.bibMula) || 1,
           bibFormat:   Number(form.bibFormat) || 3,
           pinHash:     ph,    // R7: simpan hash sahaja
+          ...dataWarna,
           isAktif:     true,
           createdAt:   serverTimestamp(),
         })
@@ -573,6 +595,7 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
           bibMula:     Number(form.bibMula) || 1,
           bibFormat:   Number(form.bibFormat) || 3,
           pinHash:     pinHashAktif,  // R7: hash sahaja
+          ...dataWarna,
           updatedAt:   serverTimestamp(),
         })
         batch.delete(doc(db, 'tenants', schoolId, 'sekolah', kodLama))
@@ -589,6 +612,7 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
           bibPrefix:   form.bibPrefix.trim().toUpperCase(),
           bibMula:     Number(form.bibMula) || 1,
           bibFormat:   Number(form.bibFormat) || 3,
+          ...dataWarna,
           updatedAt:   serverTimestamp(),
         }
         // PIN berubah — hash dan simpan, buang plain pin lama
@@ -614,7 +638,7 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
           <h3 className="text-sm font-bold text-gray-800">
-            {isEdit ? `Edit — ${initial.namaSekolah}` : 'Tambah Sekolah Baru'}
+            {isEdit ? `Edit — ${initial.namaSekolah}` : `Tambah ${ist.unit} Baru`}
           </h3>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
@@ -630,18 +654,32 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Kod Sekolah" required
-              hint={isEdit ? 'Tukar kod akan kemaskini rekod sekolah & pengguna.' : undefined}>
+          {modRumah && (
+            <FormField label={ist.nama} required>
+              <input className={inputCls + ' uppercase'}
+                value={form.namaSekolah}
+                onChange={e => setNama(e.target.value.toUpperCase())}
+                placeholder="cth: MERAH"
+                maxLength={40}
+                autoFocus
+              />
+            </FormField>
+          )}
+
+          <div className={modRumah ? '' : 'grid grid-cols-2 gap-3'}>
+            <FormField label={ist.kod} required
+              hint={modRumah
+                ? 'Diisi automatik dari nama. Ketua Rumah guna kod ini untuk log masuk.'
+                : (isEdit ? 'Tukar kod akan kemaskini rekod sekolah & pengguna.' : undefined)}>
               <input className={inputCls + ' font-mono uppercase'}
                 value={form.kodSekolah}
-                onChange={e => set('kodSekolah', e.target.value.toUpperCase().replace(/\s/g, ''))}
-                placeholder="KMN-SR-001"
+                onChange={e => { setAutoKod(false); set('kodSekolah', e.target.value.toUpperCase().replace(/\s/g, '')) }}
+                placeholder={modRumah ? 'MERAH' : 'KMN-SR-001'}
                 maxLength={20}
               />
             </FormField>
 
-            <FormField label="Kategori" required hint={jenisList.length === 0 ? 'Tambah jenis sekolah dalam panel Jenis Sekolah dahulu' : ''}>
+            {!modRumah && <FormField label="Kategori" required hint={jenisList.length === 0 ? 'Tambah jenis sekolah dalam panel Jenis Sekolah dahulu' : ''}>
               {jenisList.length > 0 ? (
                 <select className={inputCls} value={form.kategori} onChange={e => set('kategori', e.target.value)}>
                   <option value="">— Pilih —</option>
@@ -652,9 +690,25 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
                   onChange={e => set('kategori', e.target.value.toUpperCase())}
                   placeholder="cth: SK" maxLength={10} />
               )}
-            </FormField>
+            </FormField>}
           </div>
 
+          {modRumah && (
+            <FormField label="Warna Rumah">
+              <div className="flex flex-wrap gap-2">
+                {WARNA_RUMAH.map(w => (
+                  <button key={w.hex} type="button" onClick={() => set('warna', w.hex)}
+                    title={w.nama} aria-label={w.nama}
+                    className={`w-8 h-8 rounded-full border border-gray-300 transition-all ${
+                      form.warna === w.hex ? 'ring-2 ring-offset-2 ring-gray-800' : ''
+                    }`}
+                    style={{ background: w.hex }} />
+                ))}
+              </div>
+            </FormField>
+          )}
+
+          {!modRumah && <>
           <FormField label="Nama Sekolah" required>
             <input className={inputCls}
               value={form.namaSekolah}
@@ -688,6 +742,7 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
               placeholder="cth: sk@moe.edu.my"
             />
           </FormField>
+          </>}
 
           {/* ── BIB Settings ── */}
           <div className="border border-gray-200 rounded-lg p-4 space-y-3 bg-gray-50/50">
@@ -697,7 +752,7 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
               <FormField label="Prefix BIB" required hint="cth: SSI, MKT, MCB">
                 <input className={inputCls + ' font-mono uppercase bg-white'}
                   value={form.bibPrefix}
-                  onChange={e => set('bibPrefix', e.target.value.toUpperCase().replace(/\s/g, '').slice(0, 5))}
+                  onChange={e => { setAutoBib(false); set('bibPrefix', e.target.value.toUpperCase().replace(/\s/g, '').slice(0, 5)) }}
                   placeholder="SSI"
                   maxLength={5}
                 />
@@ -744,7 +799,7 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
           <FormField
             label={isEdit ? 'PIN Login (Tukar PIN)' : 'PIN Login (6 Digit)'}
             required={!isEdit}
-            hint={isEdit ? 'Kosongkan jika tidak mahu tukar PIN.' : 'Pengurus pasukan guna PIN ini untuk log masuk.'}>
+            hint={isEdit ? 'Kosongkan jika tidak mahu tukar PIN.' : (modRumah ? 'Ketua Rumah guna PIN ini untuk log masuk.' : 'Pengurus pasukan guna PIN ini untuk log masuk.')}>
             <div className="flex gap-2">
               <div className="flex-1">
                 <PasswordInput
@@ -776,7 +831,7 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
             </button>
             <button type="submit" disabled={busy}
               className="flex-1 px-4 py-2.5 bg-[#003399] hover:bg-[#002277] disabled:bg-gray-300 text-white text-sm font-semibold rounded-lg transition-colors">
-              {busy ? 'Menyimpan…' : (isEdit ? 'Simpan Perubahan' : 'Tambah Sekolah')}
+              {busy ? 'Menyimpan…' : (isEdit ? 'Simpan Perubahan' : `Tambah ${ist.unit}`)}
             </button>
           </div>
         </form>
@@ -1051,6 +1106,254 @@ function JenisSekolahPanel({ jenisList, onTambah, onPadam }) {
   )
 }
 
+// ─── Skrin Pertama: Pilih Jenis Kejohanan (tenant baru, masih kosong) ────────
+
+function PilihJenisKejohanan({ onPilih, busy }) {
+  return (
+    <div className="p-6 max-w-4xl mx-auto space-y-6">
+      <div>
+        <p className="text-xs font-bold text-[#003399] tracking-widest uppercase">Mula Setup</p>
+        <h1 className="text-2xl font-extrabold text-gray-900 mt-1">Kejohanan apa yang anda anjurkan?</h1>
+        <p className="text-sm text-gray-600 mt-1">
+          Pilih satu. Sistem akan sediakan skrin yang sesuai. Boleh ditukar kemudian.
+        </p>
+      </div>
+
+      <div className="grid sm:grid-cols-2 gap-5">
+        <div className="bg-white border-2 border-[#003399] rounded-2xl p-6 flex flex-col gap-4 shadow-lg shadow-blue-900/10">
+          <div className="flex gap-1.5">
+            {WARNA_RUMAH.slice(0, 4).map(w => (
+              <span key={w.hex} className="w-6 h-6 rounded-full" style={{ background: w.hex }} />
+            ))}
+          </div>
+          <div>
+            <p className="text-lg font-extrabold text-gray-900">Sukan Tahunan Sekolah</p>
+            <p className="text-sm text-gray-600 mt-1">
+              Rumah sukan dalam <b>satu sekolah</b> bertanding sesama sendiri.
+            </p>
+          </div>
+          <ul className="bg-blue-50 rounded-xl px-4 py-3 text-sm text-blue-900 space-y-1">
+            <li><b>Pasukan:</b> rumah sukan (Merah, Biru, Hijau, Kuning…)</li>
+            <li><b>Login:</b> setiap rumah dapat kod + PIN untuk Ketua Rumah</li>
+          </ul>
+          <button onClick={() => onPilih(MOD_RUMAH)} disabled={busy}
+            className="mt-auto py-3 bg-[#003399] hover:bg-[#002277] disabled:opacity-50 text-white text-sm font-bold rounded-xl transition-colors">
+            Pilih ini
+          </button>
+        </div>
+
+        <div className="bg-white border border-gray-200 rounded-2xl p-6 flex flex-col gap-4">
+          <svg className="w-7 h-7 text-[#003399]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6" />
+          </svg>
+          <div>
+            <p className="text-lg font-extrabold text-gray-900">Kejohanan Antara Sekolah</p>
+            <p className="text-sm text-gray-600 mt-1">
+              MSSD, zon atau daerah. <b>Banyak sekolah</b> hantar atlet.
+            </p>
+          </div>
+          <ul className="bg-gray-50 rounded-xl px-4 py-3 text-sm text-gray-700 space-y-1">
+            <li><b>Pasukan:</b> sekolah (tambah satu-satu atau import Excel)</li>
+            <li><b>Jenis:</b> SR (Sekolah Rendah), SM (Sekolah Menengah)</li>
+          </ul>
+          <button onClick={() => onPilih(MOD_SEKOLAH)} disabled={busy}
+            className="mt-auto py-3 border-2 border-[#003399] text-[#003399] hover:bg-blue-50 disabled:opacity-50 text-sm font-bold rounded-xl transition-colors">
+            Pilih ini
+          </button>
+        </div>
+      </div>
+
+      <button onClick={() => onPilih('kosong')} disabled={busy}
+        className="text-sm font-semibold text-[#003399] hover:underline disabled:opacity-50">
+        Mula kosong — saya nak setup sendiri (pengguna mahir)
+      </button>
+    </div>
+  )
+}
+
+// ─── Cipta Rumah Sukan Pantas (selepas pilih Sukan Tahunan) ──────────────────
+
+function janaPin() { return String(Math.floor(100000 + Math.random() * 900000)) }
+
+function barisRumah(nama, hex) {
+  return { nama, warna: hex, bibPrefix: prefixDariNama(nama) }
+}
+
+function CiptaRumahPantas({ schoolId, sedia, onSiap }) {
+  const [baris, setBaris] = useState(() =>
+    WARNA_RUMAH.slice(0, 4)
+      .filter(w => !sedia.includes(kodDariNama(w.nama)))
+      .map(w => barisRumah(w.nama, w.hex)))
+  const [busy, setBusy]   = useState(false)
+  const [err,  setErr]    = useState('')
+  const [hasil, setHasil] = useState(null)   // [{ nama, kod, bibPrefix, pin }]
+
+  function ubah(i, k, v) {
+    setBaris(b => b.map((r, j) => j !== i ? r : (
+      k === 'nama' ? { ...r, nama: v, bibPrefix: prefixDariNama(v) } : { ...r, [k]: v }
+    )))
+  }
+
+  function tambahBaris() {
+    const guna = baris.map(r => r.warna)
+    const w = WARNA_RUMAH.find(x => !guna.includes(x.hex)) || WARNA_RUMAH[0]
+    setBaris(b => [...b, barisRumah('', w.hex)])
+  }
+
+  async function cipta() {
+    setErr('')
+    const sah = baris.filter(r => r.nama.trim())
+    if (sah.length === 0) return setErr('Isi sekurang-kurangnya satu nama rumah.')
+    const kods = sah.map(r => kodDariNama(r.nama))
+    if (kods.some(k => !k)) return setErr('Nama rumah mesti ada huruf atau nombor.')
+    const ulang = kods.find((k, i) => kods.indexOf(k) !== i || sedia.includes(k))
+    if (ulang) return setErr(`Rumah "${ulang}" berulang atau sudah wujud.`)
+    const prefixs = sah.map(r => r.bibPrefix.trim().toUpperCase())
+    if (prefixs.some(p => !p)) return setErr('Setiap rumah perlu Prefix BIB.')
+    const pUlang = prefixs.find((p, i) => prefixs.indexOf(p) !== i)
+    if (pUlang) return setErr(`Prefix BIB "${pUlang}" berulang — setiap rumah perlu prefix berbeza.`)
+
+    setBusy(true)
+    try {
+      const out = []
+      const batch = writeBatch(db)
+      for (let i = 0; i < sah.length; i++) {
+        const r = sah[i], kod = kods[i], pin = janaPin()
+        batch.set(doc(db, 'tenants', schoolId, 'sekolah', kod), {
+          kodSekolah:  kod,
+          namaSekolah: r.nama.trim().toUpperCase(),
+          kategori:    JENIS_RUMAH,
+          negeri:      '',
+          daerah:      '',
+          email:       '',
+          warna:       r.warna,
+          bibPrefix:   prefixs[i],
+          bibMula:     1,
+          bibFormat:   3,
+          pinHash:     await hashPin(pin),
+          isAktif:     true,
+          createdAt:   serverTimestamp(),
+        })
+        out.push({ nama: r.nama.trim().toUpperCase(), kod, bibPrefix: prefixs[i], pin, warna: r.warna })
+      }
+      await batch.commit()
+      setHasil(out)
+    } catch (e) {
+      setErr('Gagal cipta rumah: ' + e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function cetakPin() {
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4' })
+    pdf.setFontSize(14)
+    pdf.text('Login Ketua Rumah — Gold Podium', 14, 15)
+    pdf.setFontSize(9)
+    pdf.text('Simpan dokumen ini. PIN tidak boleh dilihat semula — hanya boleh di-reset.', 14, 22)
+    autoTable(pdf, {
+      head: [['Rumah', 'Kod Rumah (login)', 'PIN', 'Prefix BIB']],
+      body: hasil.map(r => [r.nama, r.kod, r.pin, r.bibPrefix]),
+      startY: 28,
+      styles: { fontSize: 11, cellPadding: 3 },
+      headStyles: { fillColor: [0, 51, 153] },
+    })
+    pdf.save('login_ketua_rumah.pdf')
+  }
+
+  if (hasil) return (
+    <div className="bg-white border border-green-200 rounded-2xl p-6 space-y-4">
+      <div>
+        <p className="text-lg font-extrabold text-green-700">✓ {hasil.length} rumah dicipta</p>
+        <p className="text-sm text-gray-600 mt-1">
+          Berikan <b>Kod Rumah</b> dan <b>PIN</b> kepada setiap Ketua Rumah untuk log masuk dan daftar atlet.
+        </p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-gray-500 border-b">
+              <th className="py-2 pr-4">Rumah</th><th className="py-2 pr-4">Kod Rumah</th>
+              <th className="py-2 pr-4">PIN</th><th className="py-2">Prefix BIB</th>
+            </tr>
+          </thead>
+          <tbody>
+            {hasil.map(r => (
+              <tr key={r.kod} className="border-b border-gray-100">
+                <td className="py-2.5 pr-4 font-bold">
+                  <span className="inline-block w-3 h-3 rounded-full mr-2 align-middle" style={{ background: r.warna }} />
+                  {r.nama}
+                </td>
+                <td className="py-2.5 pr-4 font-mono">{r.kod}</td>
+                <td className="py-2.5 pr-4 font-mono font-bold text-[#003399]">{r.pin}</td>
+                <td className="py-2.5 font-mono">{r.bibPrefix}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+        PIN dipapar <b>sekali sahaja</b>. Muat turun PDF sekarang. Kalau terlupa, guna butang Reset PIN.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button onClick={cetakPin}
+          className="px-4 py-2.5 border-2 border-[#003399] text-[#003399] text-sm font-bold rounded-xl hover:bg-blue-50">
+          Muat Turun PDF PIN
+        </button>
+        <button onClick={onSiap}
+          className="px-4 py-2.5 bg-[#003399] hover:bg-[#002277] text-white text-sm font-bold rounded-xl">
+          Selesai — saya sudah simpan PIN
+        </button>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-2xl p-6 space-y-4">
+      <div>
+        <p className="text-lg font-extrabold text-gray-900">Rumah sukan anda</p>
+        <p className="text-sm text-gray-600 mt-1">
+          Ubah nama atau warna ikut sekolah anda. Kod login dan PIN dijana automatik.
+        </p>
+      </div>
+      {err && <div className="bg-red-50 border border-red-200 text-red-700 text-xs px-3 py-2.5 rounded-lg">{err}</div>}
+      <div className="space-y-2">
+        <div className="hidden sm:grid grid-cols-[1fr_auto_7rem_2.5rem] gap-3 text-xs font-semibold text-gray-500 px-1">
+          <span>Nama Rumah</span><span>Warna</span><span>Prefix BIB</span><span />
+        </div>
+        {baris.map((r, i) => (
+          <div key={i} className="grid grid-cols-1 sm:grid-cols-[1fr_auto_7rem_2.5rem] gap-3 items-center bg-gray-50 rounded-xl p-2">
+            <input className={inputCls + ' uppercase bg-white'} value={r.nama} aria-label="Nama rumah"
+              onChange={e => ubah(i, 'nama', e.target.value.toUpperCase())} placeholder="cth: MERAH" maxLength={40} />
+            <div className="flex gap-1.5">
+              {WARNA_RUMAH.map(w => (
+                <button key={w.hex} type="button" onClick={() => ubah(i, 'warna', w.hex)}
+                  title={w.nama} aria-label={w.nama}
+                  className={`w-6 h-6 rounded-full border border-gray-300 ${r.warna === w.hex ? 'ring-2 ring-offset-1 ring-gray-800' : ''}`}
+                  style={{ background: w.hex }} />
+              ))}
+            </div>
+            <input className={inputCls + ' font-mono uppercase bg-white'} value={r.bibPrefix} aria-label="Prefix BIB"
+              onChange={e => ubah(i, 'bibPrefix', e.target.value.toUpperCase().replace(/\s/g, '').slice(0, 5))} />
+            <button type="button" onClick={() => setBaris(b => b.filter((_, j) => j !== i))}
+              aria-label="Buang baris" className="w-10 h-10 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50">✕</button>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2 justify-between">
+        <button type="button" onClick={tambahBaris}
+          className="px-4 py-2.5 border border-dashed border-gray-300 text-gray-700 text-sm font-semibold rounded-xl hover:bg-gray-50">
+          + Tambah satu rumah lagi
+        </button>
+        <button onClick={cipta} disabled={busy}
+          className="px-5 py-2.5 bg-[#003399] hover:bg-[#002277] disabled:opacity-50 text-white text-sm font-bold rounded-xl">
+          {busy ? 'Mencipta…' : `Cipta ${baris.filter(r => r.nama.trim()).length} Rumah`}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 // ─── SekolahSetup (Main) ──────────────────────────────────────────────────────
 
 export default function SekolahSetup() {
@@ -1068,6 +1371,14 @@ export default function SekolahSetup() {
   const [bibResult, setBibResult] = useState(null)  // { kodSekolah, namaAtlet, noBib } | 'tiada' | null
   const [bibSearching, setBibSearching] = useState(false)
   const [jenisList, setJenisList] = useState(['SR', 'SM', 'PPKI'])
+  // Mod tenant: null = belum pilih (tenant baru), 'rumah' | 'sekolah'
+  const [mod, setMod]               = useState(MOD_SEKOLAH)
+  const [jenisDocAda, setJenisDocAda] = useState(false)
+  const [jenisLoaded, setJenisLoaded] = useState(false)
+  const [pilihBusy, setPilihBusy]   = useState(false)
+  const [ciptaRumah, setCiptaRumah] = useState(false)
+  const modRumah = mod === MOD_RUMAH
+  const ist      = istilah(mod)
 
   // Modals
   const [modal,      setModal]      = useState(null)  // 'tambah' | 'edit' | 'resetPin' | 'toggleAktif' | 'padam'
@@ -1094,9 +1405,60 @@ export default function SekolahSetup() {
     try {
       const snap = await getDoc(doc(db, 'tenants', schoolId, 'tetapan', 'jenisSekolah'))
       // Doc WUJUD (walau list:[]) = tenant baru urus jenis sendiri. Doc TIADA = fallback.
-      if (snap.exists()) setJenisList(snap.data().list || [])
-      else setJenisList(['SR', 'SM', 'PPKI'])
+      if (snap.exists()) {
+        setJenisList(snap.data().list || [])
+        setJenisDocAda(true)
+        setMod(snap.data().mod || null)
+      } else {
+        setJenisList(['SR', 'SM', 'PPKI'])
+        setJenisDocAda(false)
+        setMod(MOD_SEKOLAH)
+      }
     } catch { setJenisList(['SR', 'SM', 'PPKI']) }
+    finally { setJenisLoaded(true) }
+  }
+
+  // Undo pilihan jenis kejohanan — hanya bila belum ada sekolah/rumah (tiada data terjejas).
+  // Kosongkan list + buang mod → skrin pilihan muncul semula.
+  async function tukarJenisKejohanan() {
+    if (list.length > 0) return
+    if (!window.confirm('Tukar jenis kejohanan? Anda akan dibawa ke skrin pilihan semula.')) return
+    try {
+      await setDoc(doc(db, 'tenants', schoolId, 'tetapan', 'jenisSekolah'),
+        { list: [], mod: deleteField() }, { merge: true })
+      setJenisList([])
+      setMod(null)
+      setCiptaRumah(false)
+      setCacheMod(schoolId, MOD_SEKOLAH)
+    } catch (e) {
+      alert('Gagal: ' + e.message)
+    }
+  }
+
+  // Skrin pertama tenant baru: pilih Sukan Tahunan (rumah) / Antara Sekolah / kosong.
+  // Tulis medan `mod` + jenis permulaan dalam tetapan/jenisSekolah (merge).
+  async function pilihJenisKejohanan(pilihan) {
+    setPilihBusy(true)
+    try {
+      const ref = doc(db, 'tenants', schoolId, 'tetapan', 'jenisSekolah')
+      if (pilihan === MOD_RUMAH) {
+        await setDoc(ref, { list: [JENIS_RUMAH], mod: MOD_RUMAH }, { merge: true })
+        setJenisList([JENIS_RUMAH])
+        setCiptaRumah(true)
+      } else if (pilihan === MOD_SEKOLAH) {
+        await setDoc(ref, { list: ['SR', 'SM'], mod: MOD_SEKOLAH }, { merge: true })
+        setJenisList(['SR', 'SM'])
+      } else {
+        await setDoc(ref, { mod: MOD_SEKOLAH }, { merge: true })
+      }
+      const m = pilihan === MOD_RUMAH ? MOD_RUMAH : MOD_SEKOLAH
+      setMod(m)
+      setCacheMod(schoolId, m)
+    } catch (e) {
+      alert('Gagal simpan pilihan: ' + e.message)
+    } finally {
+      setPilihBusy(false)
+    }
   }
 
   useEffect(() => { fetchJenisList() }, [schoolId])
@@ -1276,28 +1638,49 @@ export default function SekolahSetup() {
     </div>
   )
 
+  // Tenant baru (doc jenis wujud, belum pilih mod, tiada jenis & tiada sekolah) →
+  // skrin pilih jenis kejohanan. Tenant lama / sudah ada data TIDAK nampak skrin ini.
+  const perluPilih = jenisLoaded && !loading && jenisDocAda && !mod
+    && jenisList.length === 0 && list.length === 0
+  if (perluPilih) return <PilihJenisKejohanan onPilih={pilihJenisKejohanan} busy={pilihBusy} />
+
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-5">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-bold text-gray-800">Setup Sekolah</h1>
+          <h1 className="text-lg font-bold text-gray-800">{modRumah ? 'Rumah Sukan' : 'Setup Sekolah'}</h1>
           <p className="text-xs text-gray-500 mt-0.5">
-            {list.length} sekolah berdaftar ·{' '}
+            {list.length} {ist.unit.toLowerCase()} berdaftar ·{' '}
             {list.filter(s => s.isAktif).length} aktif
           </p>
+          {jenisDocAda && !loading && list.length === 0 && (
+            <button onClick={tukarJenisKejohanan}
+              className="mt-1.5 text-xs font-semibold text-[#003399] hover:underline">
+              ↺ Tukar jenis kejohanan
+            </button>
+          )}
         </div>
         <button onClick={() => setModal('tambah')}
           className="flex items-center gap-1.5 px-4 py-2 bg-[#003399] hover:bg-[#002277] text-white text-sm font-semibold rounded-lg transition-colors">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
           </svg>
-          Tambah Sekolah
+          Tambah {ist.unit}
         </button>
       </div>
 
-      {/* Panel Jenis Sekolah Dinamik */}
-      <JenisSekolahPanel jenisList={jenisList} onTambah={tambahJenis} onPadam={padamJenis} />
+      {/* Mod rumah: cipta rumah pantas (selepas pilih Sukan Tahunan, atau bila tiada rumah) */}
+      {modRumah && (ciptaRumah || (!loading && list.length === 0)) && (
+        <CiptaRumahPantas
+          schoolId={schoolId}
+          sedia={list.map(s => s.kodSekolah)}
+          onSiap={() => { setCiptaRumah(false); fetchList() }}
+        />
+      )}
+
+      {/* Panel Jenis Sekolah Dinamik — mod rumah guna satu jenis automatik, disorok */}
+      {!modRumah && <JenisSekolahPanel jenisList={jenisList} onTambah={tambahJenis} onPadam={padamJenis} />}
 
       {/* Toolbar */}
       <div className="flex flex-wrap gap-3 items-center">
@@ -1335,7 +1718,7 @@ export default function SekolahSetup() {
             </p>
           )}
         </div>
-        <div className="flex flex-wrap gap-1">
+        {!modRumah && <div className="flex flex-wrap gap-1">
           {['SEMUA', ...jenisList].map(k => (
             <button key={k} onClick={() => setKatFil(k)}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
@@ -1344,7 +1727,7 @@ export default function SekolahSetup() {
                   : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'
               }`}>{k}</button>
           ))}
-        </div>
+        </div>}
 
         <div className="flex gap-2 ml-auto">
           {/* Export PDF */}
@@ -1396,7 +1779,7 @@ export default function SekolahSetup() {
           <div className="p-12 text-center text-sm text-gray-400">Memuatkan…</div>
         ) : filtered.length === 0 ? (
           <div className="p-12 text-center text-sm text-gray-400">
-            {list.length === 0 ? 'Tiada sekolah berdaftar.' : 'Tiada hasil carian.'}
+            {list.length === 0 ? `Tiada ${ist.unit.toLowerCase()} berdaftar.` : 'Tiada hasil carian.'}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -1405,10 +1788,12 @@ export default function SekolahSetup() {
                 <tr className="bg-[#003399] text-white">
                   <th className="px-4 py-3 text-left text-xs font-semibold">#</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold">Kod</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold">Nama Sekolah</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold">{ist.nama}</th>
+                  {!modRumah && <>
                   <th className="px-4 py-3 text-left text-xs font-semibold">E-mel</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold">Kat</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold">Daerah</th>
+                  </>}
                   <th className="px-4 py-3 text-left text-xs font-semibold">Bib</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold">PIN</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold">Status</th>
@@ -1424,13 +1809,20 @@ export default function SekolahSetup() {
                       <span className="font-mono text-xs text-gray-700">{s.kodSekolah}</span>
                     </td>
                     <td className="px-4 py-3">
-                      <p className="text-sm font-medium text-gray-800">{s.namaSekolah}</p>
+                      <p className="text-sm font-medium text-gray-800">
+                        {modRumah && s.warna && (
+                          <span className="inline-block w-3 h-3 rounded-full mr-2 align-middle border border-gray-300" style={{ background: s.warna }} />
+                        )}
+                        {s.namaSekolah}
+                      </p>
                     </td>
+                    {!modRumah && <>
                     <td className="px-4 py-3 text-xs text-gray-500">
                       {s.email || <span className="text-gray-300">—</span>}
                     </td>
                     <td className="px-4 py-3"><KategBadge k={s.kategori} /></td>
                     <td className="px-4 py-3 text-xs text-gray-600">{s.daerah}</td>
+                    </>}
                     <td className="px-4 py-3">
                       <span className="font-mono text-xs font-bold text-gray-700">{s.bibPrefix}</span>
                       <span className="text-[10px] text-gray-400 ml-1">+{s.bibMula}</span>
@@ -1515,10 +1907,10 @@ export default function SekolahSetup() {
 
       {/* Modals */}
       {modal === 'tambah' && (
-        <SekolahModal onClose={() => setModal(null)} onSaved={fetchList} jenisList={jenisList} schoolId={schoolId} />
+        <SekolahModal onClose={() => setModal(null)} onSaved={fetchList} jenisList={jenisList} schoolId={schoolId} modRumah={modRumah} />
       )}
       {modal === 'edit' && selected && (
-        <SekolahModal initial={selected} onClose={() => { setModal(null); setSelected(null) }} onSaved={fetchList} jenisList={jenisList} schoolId={schoolId} />
+        <SekolahModal initial={selected} onClose={() => { setModal(null); setSelected(null) }} onSaved={fetchList} jenisList={jenisList} schoolId={schoolId} modRumah={modRumah} />
       )}
       {modal === 'resetPin' && selected && (
         <ResetPinModal sekolah={selected} onClose={() => { setModal(null); setSelected(null) }} onSaved={fetchList} schoolId={schoolId} />
@@ -1526,7 +1918,7 @@ export default function SekolahSetup() {
       {modal === 'toggleAktif' && selected && (
         <ConfirmDialog
           msg={selected.isAktif
-            ? `Nyahaktifkan ${selected.namaSekolah}? Pengurus pasukan tidak boleh log masuk.`
+            ? `Nyahaktifkan ${selected.namaSekolah}? ${modRumah ? 'Ketua rumah' : 'Pengurus pasukan'} tidak boleh log masuk.`
             : `Aktifkan semula ${selected.namaSekolah}?`}
           danger={selected.isAktif}
           onYes={doToggleAktif}
@@ -1542,8 +1934,8 @@ export default function SekolahSetup() {
               </svg>
             </div>
             <div className="text-center">
-              <h3 className="text-sm font-bold text-gray-800 mb-1">Padam Semua Sekolah?</h3>
-              <p className="text-xs font-bold text-red-600">{list.length} sekolah akan dipadam secara kekal.</p>
+              <h3 className="text-sm font-bold text-gray-800 mb-1">Padam Semua {ist.unit}?</h3>
+              <p className="text-xs font-bold text-red-600">{list.length} {ist.unit.toLowerCase()} akan dipadam secara kekal.</p>
               <p className="text-[10px] text-red-600 mt-2 bg-red-50 border border-red-200 rounded px-2 py-1">
                 Tindakan ini tidak boleh dibatalkan. Data atlet tidak turut dipadam.
               </p>
@@ -1555,7 +1947,7 @@ export default function SekolahSetup() {
               </button>
               <button onClick={doPadamSemua} disabled={deleting}
                 className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold rounded-lg transition-colors">
-                {deleting ? 'Memadam…' : `Padam ${list.length} Sekolah`}
+                {deleting ? 'Memadam…' : `Padam ${list.length} ${ist.unit}`}
               </button>
             </div>
           </div>
@@ -1570,8 +1962,8 @@ export default function SekolahSetup() {
               </svg>
             </div>
             <div className="text-center">
-              <h3 className="text-sm font-bold text-gray-800 mb-1">Padam Sekolah?</h3>
-              <p className="text-xs text-gray-500">Rekod sekolah ini akan dipadam secara kekal.</p>
+              <h3 className="text-sm font-bold text-gray-800 mb-1">Padam {ist.unit}?</h3>
+              <p className="text-xs text-gray-500">Rekod {ist.unit.toLowerCase()} ini akan dipadam secara kekal.</p>
               <p className="text-xs font-bold text-gray-800 mt-2">{selected.namaSekolah}</p>
               <p className="text-[10px] font-mono text-gray-400">{selected.kodSekolah}</p>
               <p className="text-[10px] text-red-600 mt-2 bg-red-50 border border-red-200 rounded px-2 py-1">
