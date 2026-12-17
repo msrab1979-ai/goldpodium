@@ -124,7 +124,11 @@ function asasDoc({ nama, kelas, jantina, kategoriKod, had, kejDefaultLorong, ter
  * Bina semua doc acara. Nombor berturutan dari `mula`: acara utama dulu (ikut susunan
  * baris → kumpulan → L, P), kemudian Separuh Akhir, kemudian Final — Jadual (P3) susun semula.
  *
- * baris:   [{ nama, corak, tanda: string[] (kunci kumpulan) }]
+ * baris:   [{ nama, corak, tanda: string[] (kunci kumpulan),
+ *             mod?: 'ikut' (lalai) | 'terbuka', jantina?: 'LP' (lalai) | 'L' | 'P' | 'C',
+ *             had?: { atlet, pasukan, saiz, simpanan } (menimpa had global), kuotaJantina?: {L,P} }]
+ *   ikut    — setiap umur acara sendiri; LP = L + P (+ kategori tanpa jantina), C = satu acara campuran setiap umur
+ *   terbuka — umur ditanda digabung: satu acara setiap jantina (LP = dua acara L dan P)
  * sendiri: [{ nama, jantina: 'L'|'P'|'C', kumpulan: string[], corak, kuotaJantina: null|{L,P} }]
  * had:     { atlet, pasukan, saiz, simpanan }
  * Pulang:  [{ id, data }]
@@ -133,23 +137,8 @@ export function binaDocAcara({ baris = [], sendiri = [], kumpulan = [], had, kej
   const gMap = Object.fromEntries(kumpulan.map(g => [g.kunci, g]))
   const utama = []   // { data, corak }
 
-  baris.forEach(r => {
-    const nama = (r.nama || '').trim()
-    if (!nama) return
-    kumpulan.forEach(g => {
-      if (!(r.tanda || []).includes(g.kunci)) return
-      ;['L', 'P', 'U'].forEach(j => {
-        const k = g[j]
-        if (!k) return
-        utama.push({
-          corak: r.corak || 'tf',
-          data: asasDoc({ nama, kelas: k.label || kodKat(k), jantina: j === 'U' ? 'C' : j, kategoriKod: kodKat(k), had, kejDefaultLorong }),
-        })
-      })
-    })
-  })
-
-  sendiri.forEach(s => {
+  // Acara gabungan / campuran → Terbuka (lebih dari satu kategori), satu kategori → acara biasa
+  function tolakSendiri(s, hadS) {
     const nama = (s.nama || '').trim()
     const gs = (s.kumpulan || []).map(kc => gMap[kc]).filter(Boolean)
     if (!nama || gs.length === 0) return
@@ -160,11 +149,40 @@ export function binaDocAcara({ baris = [], sendiri = [], kumpulan = [], had, kej
     const jantinaLabel = s.jantina === 'C' ? 'Campuran' : s.jantina === 'L' ? 'Lelaki' : 'Perempuan'
     const terbuka = s.jantina === 'C' || kats.length > 1
     const data = terbuka
-      ? asasDoc({ nama, kelas: `${jantinaLabel} ${kumpulanLabel}`, jantina: s.jantina, kategoriKod: 'TERBUKA', had, kejDefaultLorong, terbuka: kats.map(kodKat) })
-      : asasDoc({ nama, kelas: kats[0].label || kodKat(kats[0]), jantina: s.jantina, kategoriKod: kodKat(kats[0]), had, kejDefaultLorong })
+      ? asasDoc({ nama, kelas: `${jantinaLabel} ${kumpulanLabel}`, jantina: s.jantina, kategoriKod: 'TERBUKA', had: hadS, kejDefaultLorong, terbuka: kats.map(kodKat) })
+      : asasDoc({ nama, kelas: kats[0].label || kodKat(kats[0]), jantina: s.jantina, kategoriKod: kodKat(kats[0]), had: hadS, kejDefaultLorong })
     if (s.jantina === 'C' && s.kuotaJantina) data.kuotaJantina = { L: Number(s.kuotaJantina.L) || 0, P: Number(s.kuotaJantina.P) || 0 }
     utama.push({ corak: s.corak || 'tf', data })
+  }
+
+  baris.forEach(r => {
+    const nama = (r.nama || '').trim()
+    if (!nama) return
+    const jr = r.jantina || 'LP'
+    const hadR = r.had ? { ...had, ...r.had } : had
+    const corak = r.corak || 'tf'
+    const tanda = r.tanda || []
+    if (r.mod === 'terbuka') {
+      const kc = kumpulan.filter(g => tanda.includes(g.kunci)).map(g => g.kunci)
+      ;(jr === 'LP' ? ['L', 'P'] : [jr]).forEach(j =>
+        tolakSendiri({ nama, jantina: j, kumpulan: kc, corak, kuotaJantina: r.kuotaJantina }, hadR))
+      return
+    }
+    kumpulan.forEach(g => {
+      if (!tanda.includes(g.kunci)) return
+      if (jr === 'C') return tolakSendiri({ nama, jantina: 'C', kumpulan: [g.kunci], corak, kuotaJantina: r.kuotaJantina }, hadR)
+      ;(jr === 'LP' ? ['L', 'P', 'U'] : [jr]).forEach(j => {
+        const k = g[j]
+        if (!k) return
+        utama.push({
+          corak,
+          data: asasDoc({ nama, kelas: k.label || kodKat(k), jantina: j === 'U' ? 'C' : j, kategoriKod: kodKat(k), had: hadR, kejDefaultLorong }),
+        })
+      })
+    })
   })
+
+  sendiri.forEach(s => tolakSendiri(s, had))
 
   let no = mula
   const hasil = []

@@ -5,8 +5,9 @@
  * koleksi jadualKhas { tarikhAcara, masa, perkara, jenis, minit }.
  * JANGAN tulis ke koleksi `jadual` — kosong untuk tenant GP.
  *
- * Item senarai: { jenis: 'acara', id, hari } | { jenis: 'slot', id, hari, perkara, slotJenis, minit }
- * `hari` = indeks 0.. dalam senarai tarikh.
+ * Item senarai: { jenis: 'acara', id, hari, minit? } | { jenis: 'slot', id, hari, perkara, slotJenis, minit }
+ * `hari` = indeks 0.. dalam senarai tarikh. Hari tanpa acara (rehearsal / latihan) dibenarkan —
+ * tidak dikira dalam "Hari N" dan nombor acara.
  */
 
 export const SELANG_PILIHAN = [5, 10, 15, 20, 30]
@@ -32,6 +33,7 @@ export function susunAwal(acaraList = [], slotList = [], hariList = []) {
   }
   const items = [
     ...acaraList.map(a => ({ jenis: 'acara', id: a.id, hari: a.tarikhAcara ? hariIdx(a.tarikhAcara) : 0,
+      ...(Number(a.masaJangka) > 0 ? { minit: Number(a.masaJangka) } : {}),
       _m: masaKeMinit(a.masa), _n: noNum(a) })),
     ...slotList.map(s => ({ jenis: 'slot', id: s.id, hari: hariIdx(s.tarikhAcara), perkara: s.perkara || '',
       slotJenis: s.jenis || 'lain', minit: Number(s.minit) || 20, _m: masaKeMinit(s.masa), _n: 0 })),
@@ -48,14 +50,14 @@ export function susunAwal(acaraList = [], slotList = [], hariList = []) {
   })
 }
 
-// Kira masa setiap item: berturutan dalam setiap hari dari `mula`, acara = selang minit, slot = minitnya.
-// Pulang { [id]: { tarikh, masa, minit } }
+// Kira masa setiap item: berturutan dalam setiap hari dari `mula` (satu masa, atau senarai ikut hari).
+// Acara = minitnya sendiri (fallback selang), slot = minitnya. Pulang { [id]: { tarikh, masa, minit } }
 export function kiraMasa(items, hariList, mula = '08:00', selang = 10) {
-  const kini = hariList.map(() => masaKeMinit(mula) ?? 480)
+  const kini = hariList.map((_, h) => masaKeMinit(Array.isArray(mula) ? mula[h] : mula) ?? 480)
   const hasil = {}
   items.forEach(it => {
     const h = Math.min(it.hari, hariList.length - 1)
-    const minit = it.jenis === 'slot' ? (Number(it.minit) || 20) : selang
+    const minit = it.jenis === 'slot' ? (Number(it.minit) || 20) : (Number(it.minit) || selang)
     hasil[it.id] = { tarikh: hariList[h] || '', masa: minitKeMasa(kini[h]), minit }
     kini[h] += minit
   })
@@ -64,9 +66,11 @@ export function kiraMasa(items, hariList, mula = '08:00', selang = 10) {
 
 // Nombor baharu ikut susunan: hari 1 → 101.., hari 2 → 201.. Jika mana-mana hari
 // melebihi 99 acara, nombor berterusan dari 101 merentas hari.
+// Hari tanpa acara (rehearsal) dilangkau — hari pertandingan pertama tetap 1xx.
 export function rancangNombor(items, bilHari) {
   const acara = items.filter(i => i.jenis === 'acara')
   const perHari = Array.from({ length: bilHari }, (_, h) => acara.filter(i => Math.min(i.hari, bilHari - 1) === h))
+    .filter(list => list.length > 0)
   const peta = {}
   if (perHari.some(x => x.length > 99)) {
     acara.forEach((it, i) => { peta[it.id] = String(101 + i) })
@@ -93,4 +97,29 @@ export function semakUrutanAnak(items, acaraMap) {
 // Remap kunci objek (cth finalSetup.overrideByAcara) ikut peta nombor lama → baharu
 export function remapKunci(obj = {}, peta = {}) {
   return Object.fromEntries(Object.entries(obj).map(([k, v]) => [peta[k] || k, v]))
+}
+
+// "Hari N" untuk paparan: hanya hari yang ada acara dinombor; hari tanpa acara = null
+export function labelHari(items, bilHari) {
+  let n = 0
+  return Array.from({ length: bilHari }, (_, h) => (items.some(i => i.jenis === 'acara' && i.hari === h) ? ++n : null))
+}
+
+// Susun hari ikut tarikh (tarikh kosong di hujung) dan petakan semula indeks `hari` item.
+// Pulang { hariList, mulaHari, items } — susunan sama → objek asal dipulangkan.
+export function susunHariIkutTarikh(hariList, mulaHari, items) {
+  const urutan = hariList.map((t, i) => i).sort((a, b) => {
+    const ta = hariList[a], tb = hariList[b]
+    if (!ta || !tb) return (ta ? 0 : 1) - (tb ? 0 : 1) || a - b
+    return ta < tb ? -1 : ta > tb ? 1 : a - b
+  })
+  if (urutan.every((v, i) => v === i)) return { hariList, mulaHari, items }
+  const baru = Object.fromEntries(urutan.map((lama, i) => [lama, i]))
+  return {
+    hariList: urutan.map(i => hariList[i]),
+    mulaHari: urutan.map(i => mulaHari[i]),
+    // Kekalkan item sehari bersebelahan (butang ▲▼ hanya tukar jiran sehari)
+    items: items.map((it, i) => ({ it: { ...it, hari: baru[it.hari] ?? it.hari }, i }))
+      .sort((x, y) => x.it.hari - y.it.hari || x.i - y.i).map(x => x.it),
+  }
 }

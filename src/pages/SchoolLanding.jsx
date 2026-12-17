@@ -179,7 +179,7 @@ const PERINGKAT_LABEL_M = { D: 'Daerah', N: 'Negeri', K: 'Kebangsaan' }
 // Label jenis slot khas (jadual_khas) — sama seperti Home.jsx
 const SLOT_JENIS_LABEL = {
   perasmian: 'Perasmian Pembukaan', perasmian_penutup: 'Perasmian Penutup',
-  rehearsal: 'Rehearsal', hadiah: 'Majlis Hadiah', rehat: 'Rehat',
+  rehearsal: 'Rehearsal', latihan: 'Latihan', hadiah: 'Majlis Hadiah', rehat: 'Rehat',
   solat: 'Waktu Solat', lain: 'Lain-lain',
 }
 

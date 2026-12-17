@@ -2,11 +2,14 @@
  * PembinaAcara — bina semua acara dalam satu skrin (muncul bila acara kejohanan kosong).
  *
  * Matriks: baris = acara (dari templat, boleh ubah/padam/tambah), lajur = kumpulan umur.
- * Satu tanda = Lelaki + Perempuan. Corak setiap acara dipilih admin (lalai Terus Final);
- * Separuh Akhir / Final dicipta automatik. Logik doc: utils/pembinaAcaraUtils.binaDocAcara.
+ * Setiap baris jawab: CARA (Ikut umur / Terbuka), JANTINA (L & P berasingan / L / P / Campuran),
+ * HAD setiap sekolah/rumah (relay: pasukan × orang + simpanan). Lajur HASIL + ayat bawah baris
+ * tunjuk acara sebenar yang dicipta; "Lihat senarai" papar semua dengan nombor.
+ * Corak setiap acara dipilih admin (lalai Terus Final); Separuh Akhir / Final dicipta automatik.
+ * Logik doc: utils/pembinaAcaraUtils.binaDocAcara.
  *
  * Templat diingat per tenant: tenants/{schoolId}/tetapan/templatAcara { SR: [], SM: [] }.
- * Had penyertaan ditulis ke semua kategori (individu/kumpulan, saiz relay) dan ke acara.
+ * Had murid (individu/kumpulan) ditulis ke semua kategori; had acara ditulis ke setiap acara.
  */
 
 import { useState, useEffect, useMemo } from 'react'
@@ -18,9 +21,17 @@ import {
 } from '../../utils/pembinaAcaraUtils'
 
 let idSeq = 0
-const barisBaru = (nama, tanda) => ({ id: `b${++idSeq}`, nama, corak: 'tf', tanda: new Set(tanda) })
 
 const kotakNo = 'w-14 h-11 border border-gray-300 rounded-lg text-center text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#003399]/30'
+const kotakKecil = 'w-11 h-10 border border-gray-300 rounded-lg text-center text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#003399]/30'
+
+const JANTINA_PILIHAN = [
+  { v: 'LP', t: 'L & P berasingan' },
+  { v: 'L', t: 'Lelaki sahaja' },
+  { v: 'P', t: 'Perempuan sahaja' },
+  { v: 'C', t: 'Campuran L + P' },
+]
+const SIAPA = { LP: 'lelaki dan perempuan berasingan', L: 'lelaki', P: 'perempuan', C: 'lelaki & perempuan bercampur' }
 
 function Pil({ on, onClick, children, className = '' }) {
   return (
@@ -33,38 +44,62 @@ function Pil({ on, onClick, children, className = '' }) {
   )
 }
 
-function Tanda({ on, onClick, label }) {
+function Tanda({ on, terbuka, onClick, label }) {
+  const warna = terbuka ? 'bg-orange-600 border-orange-600' : 'bg-[#003399] border-[#003399]'
   return (
     <button type="button" onClick={onClick} aria-pressed={on} aria-label={label}
-      className={`w-11 h-11 rounded-xl border-2 inline-flex items-center justify-center transition-colors ${
-        on ? 'bg-[#003399] border-[#003399]' : 'bg-white border-gray-200 hover:border-gray-300'
+      className={`w-10 h-11 rounded-xl border-2 inline-flex items-center justify-center transition-colors ${
+        on ? warna : `bg-white border-dashed ${terbuka ? 'border-orange-300' : 'border-gray-300'} hover:border-gray-400`
       }`}>
-      <svg className={`w-5 h-5 ${on ? 'text-white' : 'text-gray-200'}`} fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24" aria-hidden="true">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-      </svg>
+      {on && (
+        <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24" aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+        </svg>
+      )}
     </button>
   )
 }
 
-const BORANG_KOSONG = { nama: '', jantina: 'C', kuota: 'bebas', L: 2, P: 2, kumpulan: [], corak: 'tf' }
+// Satu baris matriks → bentuk input binaDocAcara
+function barisKeDoc(b) {
+  const relay = jenisDariNama(b.nama) === 'relay'
+  const tetap = b.jantina === 'C' && b.komp === 'tetap'
+  const kL = Math.max(0, Number(b.kL) || 0), kP = Math.max(0, Number(b.kP) || 0)
+  return {
+    nama: b.nama, corak: b.corak, tanda: [...b.tanda], mod: b.mod, jantina: b.jantina,
+    had: relay
+      ? { pasukan: Number(b.had) || 1, saiz: Number(b.saiz) || 4, simpanan: Math.max(0, Number(b.simpanan) || 0) }
+      : { atlet: tetap ? Math.max(1, kL + kP) : (Number(b.had) || 1) },
+    kuotaJantina: tetap ? { L: kL, P: kP } : null,
+  }
+}
+
+const LABEL_ANAK = { separuh_akhir: 'Separuh Akhir', akhir: 'Final' }
+const senaraiDan = xs => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} dan ${xs[xs.length - 1]}`)
 
 export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefaultLorong = 8, modRumah = false, onSiap, onManual }) {
   const kumpulan = useMemo(() => kumpulanKategori(kategoriList), [kategoriList])
   const semuaKunci = kumpulan.map(g => g.kunci)
   const unit = modRumah ? 'rumah' : 'sekolah'
+  const k0 = kategoriList[0] || {}
+  const lalai = { had: 2, pasukan: 1, saiz: k0.saizPasukan ?? 4, simpanan: k0.simpananPasukan ?? 0 }
+
+  const barisBaru = (nama, tanda) => {
+    const relay = jenisDariNama(nama) === 'relay'
+    return {
+      id: `b${++idSeq}`, nama, corak: 'tf', mod: 'ikut', jantina: 'LP', tanda: new Set(tanda),
+      had: relay ? lalai.pasukan : lalai.had, saiz: lalai.saiz, simpanan: lalai.simpanan,
+      komp: 'bebas', kL: relay ? 2 : 1, kP: relay ? 2 : 1,
+    }
+  }
 
   const [templatSimpan, setTemplatSimpan] = useState(null)
   const [templatKey, setTemplatKey] = useState(() => templatUntuk(kumpulan))
   const [baris, setBaris] = useState([])
   const [ubahId, setUbahId] = useState(null)
   const [namaBaru, setNamaBaru] = useState('')
-  const [sendiri, setSendiri] = useState([])
-  const [borang, setBorang] = useState(null)
-  const k0 = kategoriList[0] || {}
-  const [had, setHad] = useState({
-    individu: k0.hadAcaraIndividu ?? 3, kumpulan: k0.hadAcaraBeregu ?? 2,
-    atlet: 2, pasukan: 1, saiz: k0.saizPasukan ?? 4, simpanan: k0.simpananPasukan ?? 0,
-  })
+  const [hadMurid, setHadMurid] = useState({ individu: k0.hadAcaraIndividu ?? 3, kumpulan: k0.hadAcaraBeregu ?? 2 })
+  const [lihat, setLihat] = useState(false)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
 
@@ -82,7 +117,7 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
       .then(data => { setTemplatSimpan(data); isiTemplat(templatKey, data) })
   }, [schoolId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setHadF = (k, v) => setHad(h => ({ ...h, [k]: v === '' ? '' : Math.max(0, Number(v) || 0) }))
+  const setHadMuridF = (k, v) => setHadMurid(h => ({ ...h, [k]: v === '' ? '' : Math.max(0, Number(v) || 0) }))
   const ubahBaris = (id, patch) => setBaris(bs => bs.map(b => b.id === id ? { ...b, ...patch } : b))
   function togolTanda(b, kunci) {
     const t = new Set(b.tanda)
@@ -96,29 +131,22 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
     setNamaBaru('')
   }
 
-  const hadDoc = {
-    atlet: Number(had.atlet) || 1, pasukan: Number(had.pasukan) || 1,
-    saiz: Number(had.saiz) || 4, simpanan: Number(had.simpanan) || 0,
-  }
-  const docs = binaDocAcara({
-    baris: baris.map(b => ({ nama: b.nama, corak: b.corak, tanda: [...b.tanda] })),
-    sendiri, kumpulan, had: hadDoc, kejDefaultLorong,
-  })
+  const hadGlobal = { atlet: lalai.had, pasukan: lalai.pasukan, saiz: Number(lalai.saiz) || 4, simpanan: Number(lalai.simpanan) || 0 }
+  const docs = binaDocAcara({ baris: baris.map(barisKeDoc), kumpulan, had: hadGlobal, kejDefaultLorong })
   const bilUtama = docs.filter(d => !d.data.parentAcaraId).length
   const bilAuto = docs.length - bilUtama
+  const bilTerbuka = docs.filter(d => !d.data.parentAcaraId && d.data.isTerbuka).length
 
   async function handleCipta() {
-    if (docs.length === 0) return setErr('Tanda sekurang-kurangnya satu acara.')
+    if (docs.length === 0) return setErr('Tanda sekurang-kurangnya satu umur.')
     setSaving(true); setErr('')
     try {
       await ciptaAcaraPembina({
         schoolId, kejId, docs, kategoriList, templatKey,
         namaTemplat: baris.map(b => b.nama.trim()).filter(Boolean),
         hadKategori: {
-          hadAcaraIndividu: Number(had.individu) || 0,
-          hadAcaraBeregu: Number(had.kumpulan) || 0,
-          saizPasukan: hadDoc.saiz,
-          simpananPasukan: hadDoc.simpanan,
+          hadAcaraIndividu: Number(hadMurid.individu) || 0,
+          hadAcaraBeregu: Number(hadMurid.kumpulan) || 0,
         },
       })
       onSiap(docs.length)
@@ -128,51 +156,34 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
     }
   }
 
-  function simpanBorang() {
-    const f = borang
-    if (!f.nama.trim()) return setErr('Isi nama acara.')
-    if (f.kumpulan.length === 0) return setErr('Pilih sekurang-kurangnya satu kumpulan umur.')
-    setErr('')
-    setSendiri(s => [...s, {
-      nama: f.nama.trim(), jantina: f.jantina, kumpulan: f.kumpulan, corak: f.corak,
-      kuotaJantina: f.jantina === 'C' && f.kuota === 'tetap' ? { L: Number(f.L) || 0, P: Number(f.P) || 0 } : null,
-    }])
-    setBorang(null)
-  }
-
   if (templatSimpan === null) return <div className="py-16 text-center text-sm text-gray-400">Memuatkan…</div>
 
-  const labelOf = kc => kumpulan.find(g => g.kunci === kc)?.label || kc
-  const ringkasSendiri = s => [
-    s.jantina === 'C' ? 'Campuran' : s.jantina === 'L' ? 'Lelaki' : 'Perempuan',
-    s.kumpulan.map(labelOf).join(', '),
-    s.kuotaJantina ? `${s.kuotaJantina.L} L + ${s.kuotaJantina.P} P` : (s.jantina === 'C' ? 'L/P bebas' : ''),
-    CORAK.find(c => c.value === s.corak)?.label,
-  ].filter(Boolean).join(' · ')
+  // Hasil + ayat setiap baris (dikira dari binaDocAcara sebenar — paparan = apa yang dicipta)
+  function infoBaris(b) {
+    const n = binaDocAcara({ baris: [barisKeDoc(b)], kumpulan, had: hadGlobal, kejDefaultLorong }).filter(d => !d.data.parentAcaraId).length
+    const label = kumpulan.filter(g => b.tanda.has(g.kunci)).map(g => g.label)
+    const terbuka = b.mod === 'terbuka'
+    let ayat
+    if (n === 0) ayat = 'Tanda sekurang-kurangnya satu umur.'
+    else if (terbuka && label.length === 1) ayat = 'Hanya satu umur ditanda — sama seperti Ikut umur.'
+    else if (terbuka) ayat = `Murid ${senaraiDan(label)} bertanding BERSAMA dalam satu acara ${b.jantina === 'LP' ? '(satu acara lelaki, satu acara perempuan)' : `(${SIAPA[b.jantina]})`}. Pingat dikira bersama.`
+    else ayat = `Setiap umur bertanding SENDIRI (${SIAPA[b.jantina]}). Setiap acara ada pingat sendiri.`
+    return { n, ayat, terbuka: terbuka && label.length > 1 }
+  }
 
   return (
-    <div className="space-y-4 max-w-4xl mx-auto">
-      {/* Had penyertaan */}
-      <section className="bg-white border border-gray-200 rounded-2xl px-5 py-4 space-y-3">
-        <p className="text-xs font-bold text-gray-500 tracking-wide">HAD PENYERTAAN</p>
+    <div className="space-y-4 max-w-7xl mx-auto">
+      {/* Had murid — terpakai semua kategori */}
+      <section className="bg-white border border-gray-200 rounded-2xl px-5 py-4 space-y-2">
+        <p className="text-xs font-bold text-gray-500 tracking-wide">HAD SETIAP MURID</p>
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[15px] text-gray-700">
           Seorang murid maks
-          <input aria-label="Had acara individu" type="number" min={0} value={had.individu} onChange={e => setHadF('individu', e.target.value)} className={kotakNo} />
-          individu +
-          <input aria-label="Had acara kumpulan" type="number" min={0} value={had.kumpulan} onChange={e => setHadF('kumpulan', e.target.value)} className={kotakNo} />
-          kumpulan
+          <input aria-label="Had acara individu" type="number" min={0} value={hadMurid.individu} onChange={e => setHadMuridF('individu', e.target.value)} className={kotakNo} />
+          acara individu +
+          <input aria-label="Had acara kumpulan" type="number" min={0} value={hadMurid.kumpulan} onChange={e => setHadMuridF('kumpulan', e.target.value)} className={kotakNo} />
+          acara kumpulan
         </div>
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[15px] text-gray-700">
-          Setiap {unit} maks
-          <input aria-label={`Had atlet setiap ${unit}`} type="number" min={1} value={had.atlet} onChange={e => setHadF('atlet', e.target.value)} className={kotakNo} />
-          murid satu acara · Relay
-          <input aria-label="Pasukan relay" type="number" min={1} value={had.pasukan} onChange={e => setHadF('pasukan', e.target.value)} className={kotakNo} />
-          pasukan ×
-          <input aria-label="Saiz pasukan" type="number" min={2} value={had.saiz} onChange={e => setHadF('saiz', e.target.value)} className={kotakNo} />
-          +
-          <input aria-label="Simpanan" type="number" min={0} value={had.simpanan} onChange={e => setHadF('simpanan', e.target.value)} className={kotakNo} />
-          simpanan
-        </div>
+        <p className="text-xs text-gray-500">Had setiap {unit} untuk setiap acara diisi dalam jadual di bawah (lajur Had).</p>
       </section>
 
       {/* Matriks */}
@@ -184,159 +195,208 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
             <Pil on={templatKey === 'SM'} onClick={() => isiTemplat('SM', templatSimpan)}>Sekolah Menengah</Pil>
           </div>
         </div>
-        <p className="text-sm text-gray-600 -mt-2">Satu tanda = lelaki + perempuan. Klik nama untuk tukar.</p>
+        <p className="text-sm text-gray-600 -mt-2">
+          <b className="text-[#003399]">Ikut umur</b> = setiap umur acara sendiri. <b className="text-orange-700">Terbuka</b> = umur ditanda digabung jadi satu acara. Klik nama untuk tukar.
+        </p>
 
         <div className="overflow-x-auto">
-          <table className="border-separate" style={{ borderSpacing: 6 }}>
+          <table className="border-separate min-w-full" style={{ borderSpacing: '4px 0' }}>
             <thead>
-              <tr>
-                <th className="text-left text-xs text-gray-500 pr-2">ACARA</th>
-                {kumpulan.map(g => <th key={g.kunci} className="text-sm font-extrabold text-gray-700 w-12">{g.label}</th>)}
-                <th className="text-left text-xs text-gray-500 pl-2">CORAK</th>
+              <tr className="text-xs text-gray-500">
+                <th className="text-left font-bold pr-2 pb-2">ACARA</th>
+                <th className="text-left font-bold pb-2">CARA</th>
+                {kumpulan.map(g => <th key={g.kunci} className="text-sm font-extrabold text-gray-700 w-10 pb-2">{g.label}</th>)}
+                <th className="text-left font-bold pb-2">JANTINA</th>
+                <th className="text-left font-bold pb-2">HAD / {unit.toUpperCase()}</th>
+                <th className="text-left font-bold pb-2">HASIL</th>
+                <th className="text-left font-bold pb-2">CORAK</th>
                 <th><span className="sr-only">Padam</span></th>
               </tr>
             </thead>
-            <tbody>
-              {baris.map(b => {
-                const kumpulanJenis = jenisDariNama(b.nama) === 'relay'
-                return (
-                  <tr key={b.id}>
-                    <td className="pr-2 whitespace-nowrap">
+            {baris.map(b => {
+              const relay = jenisDariNama(b.nama) === 'relay'
+              const terbuka = b.mod === 'terbuka'
+              const isC = b.jantina === 'C'
+              const tetap = isC && b.komp === 'tetap'
+              const info = infoBaris(b)
+              const lajur = kumpulan.length + 7
+              const bg = terbuka ? 'bg-orange-50' : ''
+              const setiap = relay ? 'setiap pasukan' : `setiap ${unit}`
+              return (
+                <tbody key={b.id}>
+                  <tr className={bg}>
+                    <td className={`pr-2 pt-2 min-w-[96px] rounded-tl-xl ${terbuka ? 'pl-2' : ''}`}>
                       {ubahId === b.id ? (
                         <input autoFocus value={b.nama} onChange={e => ubahBaris(b.id, { nama: e.target.value })}
                           onBlur={() => setUbahId(null)} onKeyDown={e => e.key === 'Enter' && setUbahId(null)}
-                          className="h-10 w-40 border border-[#003399] rounded-lg px-2 text-sm font-bold" />
+                          aria-label="Nama acara" className="h-10 w-40 border border-[#003399] rounded-lg px-2 text-sm font-bold" />
                       ) : (
                         <button type="button" onClick={() => setUbahId(b.id)} className="text-left min-h-[44px] font-bold text-gray-900 hover:text-[#003399]">
                           {b.nama || <span className="text-gray-400 italic">tanpa nama</span>}
-                          {' '}<span className={`text-[11px] font-bold ${kumpulanJenis ? 'text-purple-700' : 'text-gray-500'}`}>{kumpulanJenis ? 'Kumpulan' : 'Individu'}</span>
+                          <span className={`block text-[11px] font-bold ${relay ? 'text-purple-700' : 'text-gray-500'}`}>{relay ? 'Kumpulan' : 'Individu'}</span>
                         </button>
                       )}
                     </td>
+                    <td className="pt-2">
+                      <div className="flex rounded-lg border-2 border-gray-300 overflow-hidden h-10" role="group" aria-label={`Cara bertanding ${b.nama}`}>
+                        <button type="button" aria-pressed={!terbuka} onClick={() => ubahBaris(b.id, { mod: 'ikut' })}
+                          className={`px-2.5 text-xs font-extrabold whitespace-nowrap ${!terbuka ? 'bg-[#003399] text-white' : 'bg-white text-gray-600'}`}>Ikut umur</button>
+                        <button type="button" aria-pressed={terbuka} onClick={() => ubahBaris(b.id, { mod: 'terbuka' })}
+                          className={`px-2.5 text-xs font-extrabold ${terbuka ? 'bg-orange-600 text-white' : 'bg-white text-gray-600'}`}>Terbuka</button>
+                      </div>
+                    </td>
                     {kumpulan.map(g => (
-                      <td key={g.kunci} className="text-center">
-                        <Tanda on={b.tanda.has(g.kunci)} onClick={() => togolTanda(b, g.kunci)} label={`${b.nama} ${g.label}`} />
+                      <td key={g.kunci} className="text-center pt-2">
+                        <Tanda on={b.tanda.has(g.kunci)} terbuka={terbuka} onClick={() => togolTanda(b, g.kunci)} label={`${b.nama} ${g.label}`} />
                       </td>
                     ))}
-                    <td className="pl-2">
+                    <td className="pt-2">
+                      <select aria-label={`Jantina ${b.nama}`} value={b.jantina} onChange={e => ubahBaris(b.id, { jantina: e.target.value })}
+                        className="h-10 border border-gray-300 rounded-lg px-1.5 text-[13px] bg-white">
+                        {JANTINA_PILIHAN.map(o => <option key={o.v} value={o.v}>{o.t}</option>)}
+                      </select>
+                    </td>
+                    <td className="pt-2 whitespace-nowrap">
+                      {relay ? (
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-1 text-xs text-gray-700">
+                            <input aria-label={`Bilangan pasukan ${b.nama}`} type="number" min={1} value={b.had}
+                              onChange={e => ubahBaris(b.id, { had: e.target.value })} className={kotakKecil} />
+                            psk ×
+                            <input aria-label={`Orang setiap pasukan ${b.nama}`} type="number" min={2} value={b.saiz}
+                              onChange={e => ubahBaris(b.id, { saiz: e.target.value })} className={kotakKecil + ' border-purple-300'} />
+                            +
+                            <input aria-label={`Simpanan ${b.nama}`} type="number" min={0} value={b.simpanan}
+                              onChange={e => ubahBaris(b.id, { simpanan: e.target.value })} className={kotakKecil} />
+                          </div>
+                          <p className="text-[11px] font-bold text-purple-800">
+                            {Number(b.saiz) || 4} orang lari · maks {(Number(b.had) || 1) * ((Number(b.saiz) || 4) + Math.max(0, Number(b.simpanan) || 0))} atlet
+                          </p>
+                        </div>
+                      ) : tetap ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs text-gray-700">
+                          <span className="w-11 h-10 rounded-lg bg-purple-100 text-purple-900 font-extrabold inline-flex items-center justify-center">
+                            {(Number(b.kL) || 0) + (Number(b.kP) || 0)}
+                          </span>
+                          orang (auto)
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-xs text-gray-700">
+                          <input aria-label={`Had ${b.nama}`} type="number" min={1} value={b.had}
+                            onChange={e => ubahBaris(b.id, { had: e.target.value })} className={kotakKecil} />
+                          orang
+                        </span>
+                      )}
+                    </td>
+                    <td className="pt-2 whitespace-nowrap">
+                      <b className={`text-base ${info.n === 0 ? 'text-gray-400' : info.terbuka ? 'text-orange-700' : 'text-[#003399]'}`}>
+                        {info.n === 0 ? '—' : `${info.n} acara`}
+                      </b>
+                      {info.terbuka && <span className="ml-1.5 text-[10px] font-extrabold text-white bg-orange-600 rounded-full px-2 py-0.5">TERBUKA</span>}
+                    </td>
+                    <td className="pt-2">
                       <select aria-label={`Corak ${b.nama}`} value={b.corak} onChange={e => ubahBaris(b.id, { corak: e.target.value })}
-                        className="h-10 border border-gray-300 rounded-lg px-2 text-sm bg-white">
+                        className="h-10 w-32 border border-gray-300 rounded-lg px-1.5 text-[13px] bg-white">
                         {CORAK.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
                       </select>
                     </td>
-                    <td>
+                    <td className={`pt-2 rounded-tr-xl ${terbuka ? 'pr-2' : ''}`}>
                       <button type="button" onClick={() => setBaris(bs => bs.filter(x => x.id !== b.id))} aria-label={`Padam ${b.nama}`}
-                        className="w-11 h-11 rounded-lg border border-gray-200 text-red-700 hover:bg-red-50 inline-flex items-center justify-center">
+                        className="w-11 h-11 rounded-lg border border-gray-200 bg-white text-red-700 hover:bg-red-50 inline-flex items-center justify-center">
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
                       </button>
                     </td>
                   </tr>
-                )
-              })}
-            </tbody>
+                  <tr className={bg}>
+                    <td colSpan={lajur} className={`pb-3 pt-1 rounded-b-xl ${terbuka ? 'px-2' : ''}`}>
+                      <p className="text-sm text-gray-800">
+                        <b className={info.n === 0 ? 'text-amber-700' : info.terbuka ? 'text-orange-700' : 'text-[#003399]'}>
+                          → {info.n === 0 ? 'Belum ada umur.' : `${info.n} acara.`}
+                        </b>{' '}{info.ayat}
+                      </p>
+                      {isC && (
+                        <div className="mt-1.5 inline-flex flex-wrap items-center gap-2 bg-purple-50 border border-purple-200 rounded-lg px-3 py-1.5 text-sm text-gray-700">
+                          <b className="text-purple-800">Komposisi {setiap}:</b>
+                          <button type="button" aria-pressed={!tetap} onClick={() => ubahBaris(b.id, { komp: 'bebas' })}
+                            className={`min-h-[36px] px-3 rounded-lg border-2 text-xs font-bold ${!tetap ? 'bg-purple-700 border-purple-700 text-white' : 'bg-white border-gray-300 text-gray-700'}`}>Bebas</button>
+                          <button type="button" aria-pressed={tetap} onClick={() => ubahBaris(b.id, { komp: 'tetap' })}
+                            className={`min-h-[36px] px-3 rounded-lg border-2 text-xs font-bold ${tetap ? 'bg-purple-700 border-purple-700 text-white' : 'bg-white border-gray-300 text-gray-700'}`}>Tetapkan bilangan</button>
+                          {tetap && (
+                            <>
+                              <input aria-label="Bilangan lelaki" type="number" min={0} value={b.kL} onChange={e => ubahBaris(b.id, { kL: e.target.value })} className={kotakKecil + ' border-purple-300'} />
+                              lelaki +
+                              <input aria-label="Bilangan perempuan" type="number" min={0} value={b.kP} onChange={e => ubahBaris(b.id, { kP: e.target.value })} className={kotakKecil + ' border-purple-300'} />
+                              perempuan
+                            </>
+                          )}
+                          <span className="text-xs text-gray-600">
+                            — {tetap
+                              ? (relay ? `setiap pasukan WAJIB sekurang-kurangnya ${Number(b.kL) || 0}L + ${Number(b.kP) || 0}P` : `maks ${Number(b.kL) || 0} lelaki + ${Number(b.kP) || 0} perempuan ${setiap}`)
+                              : `${unit} hantar mana-mana lelaki/perempuan sehingga had`} · bilangan acara tetap sama
+                          </span>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                </tbody>
+              )
+            })}
           </table>
         </div>
 
         <div className="flex flex-wrap gap-2">
           <input value={namaBaru} onChange={e => setNamaBaru(e.target.value)} onKeyDown={e => e.key === 'Enter' && tambahBaris()}
-            placeholder="Tambah acara ke senarai, cth: 60M" className="flex-1 min-w-[200px] h-11 border border-gray-300 rounded-lg px-3 text-sm" />
-          <button type="button" onClick={tambahBaris} className="h-11 px-4 rounded-lg border-2 border-[#003399] text-[#003399] text-sm font-bold">Tambah</button>
+            aria-label="Nama acara baharu" placeholder="Tambah acara ke senarai, cth: 60M, Lari Dalam Guni"
+            className="flex-1 min-w-[200px] h-11 border border-gray-300 rounded-lg px-3 text-sm" />
+          <button type="button" onClick={tambahBaris} className="h-11 px-4 rounded-lg border-2 border-[#003399] text-[#003399] text-sm font-bold">+ Tambah acara</button>
         </div>
-
-        {/* Acara sendiri: campuran / gabungan kumpulan */}
-        {sendiri.map((s, i) => (
-          <div key={i} className="bg-purple-50 border border-purple-200 rounded-xl px-4 py-3 flex flex-wrap items-center gap-2.5">
-            <b className="text-sm">{s.nama}</b>
-            <span className="flex-1 text-[13px] text-gray-600">{ringkasSendiri(s)}</span>
-            <button type="button" onClick={() => setSendiri(x => x.filter((_, j) => j !== i))} className="min-h-[44px] text-sm font-semibold text-red-700">Buang</button>
-          </div>
-        ))}
-
-        {borang ? (
-          <BorangSendiri borang={borang} setBorang={setBorang} kumpulan={kumpulan} unit={unit}
-            onSimpan={simpanBorang} onBatal={() => { setBorang(null); setErr('') }} />
-        ) : (
-          <button type="button" onClick={() => setBorang({ ...BORANG_KOSONG })}
-            className="min-h-[44px] px-4 rounded-xl border border-dashed border-gray-400 text-sm font-bold text-[#003399]">
-            + Tambah acara sendiri (campuran / gabung tahun)
-          </button>
-        )}
 
         {err && <p className="text-sm text-red-700">{err}</p>}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
-          <p className="text-[15px] text-gray-700">
-            <b className="text-2xl text-[#003399]">{bilUtama}</b> acara
-            {bilAuto > 0 && <> · <b className="text-green-700">{bilAuto}</b> separuh akhir/final dicipta automatik</>}
-          </p>
-          <button onClick={handleCipta} disabled={saving || docs.length === 0}
-            className="min-h-[52px] px-7 bg-[#003399] hover:bg-[#002277] disabled:opacity-50 text-white text-base font-bold rounded-xl">
-            {saving ? 'Mencipta…' : `Cipta ${docs.length} Acara`}
-          </button>
+        {/* Langkah akhir */}
+        <div className="border-2 border-[#003399] rounded-2xl p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex-1 min-w-[280px] space-y-1">
+              <p className="text-xs font-extrabold text-gray-500 tracking-wide">LANGKAH AKHIR</p>
+              <p className="text-lg font-extrabold text-[#003399]">
+                Bila tekan butang, {docs.length} acara akan dimasukkan ke menu Acara &amp; Jadual
+              </p>
+              <p className="text-sm text-gray-700">
+                Setiap acara = satu pertandingan dengan nombor acara, start list, keputusan dan pingat sendiri.
+                {' '}{bilUtama - bilTerbuka} ikut umur · {bilTerbuka} terbuka{bilAuto > 0 && <> · {bilAuto} separuh akhir/final automatik</>}.
+                {' '}Semua boleh diubah atau dipadam kemudian.
+              </p>
+            </div>
+            <button type="button" onClick={() => setLihat(v => !v)} disabled={docs.length === 0}
+              className="min-h-[52px] px-5 rounded-xl border-2 border-[#003399] text-[#003399] text-sm font-bold disabled:opacity-40">
+              {lihat ? 'Sorok senarai ▴' : `Lihat senarai ${docs.length} acara ▾`}
+            </button>
+            <button onClick={handleCipta} disabled={saving || docs.length === 0}
+              className="min-h-[52px] px-7 bg-[#003399] hover:bg-[#002277] disabled:opacity-50 text-white text-base font-bold rounded-xl">
+              {saving ? 'Mencipta…' : `Cipta ${docs.length} acara`}
+            </button>
+          </div>
+          {lihat && docs.length > 0 && (
+            <ul className="border-t border-gray-200 pt-3 grid sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1">
+              {docs.map(d => (
+                <li key={d.id} className="flex items-center gap-2 text-[13px] py-0.5">
+                  <b className="w-9 text-gray-600">#{d.id}</b>
+                  <span className="text-gray-900 font-medium">{d.data.namaAcara}</span>
+                  {d.data.parentAcaraId
+                    ? <span className="text-[10px] font-bold text-green-800 bg-green-100 rounded-full px-1.5 py-0.5">{LABEL_ANAK[d.data.peringkat] || 'Final'}</span>
+                    : d.data.isTerbuka && <span className="text-[10px] font-extrabold text-white bg-orange-600 rounded-full px-1.5 py-0.5">TERBUKA</span>}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        <p className="text-xs text-gray-500">Senarai acara ini diingat untuk kejohanan akan datang. Semua boleh diubah atau dipadam selepas dicipta.</p>
+        <p className="text-xs text-gray-500">Senarai nama acara ini diingat untuk kejohanan akan datang. Nombor acara disusun semula ikut hari di tab Jadual.</p>
       </section>
 
       <div className="text-center">
         <button type="button" onClick={onManual} className="min-h-[44px] text-sm text-gray-500 underline hover:text-[#003399]">
           Bina sendiri satu-satu (mahir)
         </button>
-      </div>
-    </div>
-  )
-}
-
-function BorangSendiri({ borang: f, setBorang, kumpulan, unit, onSimpan, onBatal }) {
-  const set = (k, v) => setBorang(b => ({ ...b, [k]: v }))
-  const togolKumpulan = kc => set('kumpulan', f.kumpulan.includes(kc) ? f.kumpulan.filter(x => x !== kc) : [...f.kumpulan, kc])
-  const isKumpulan = jenisDariNama(f.nama) === 'relay'
-  return (
-    <div className="border-2 border-[#003399] rounded-2xl p-5 space-y-4">
-      <label className="block space-y-1.5">
-        <span className="text-xs font-bold text-gray-500">NAMA ACARA</span>
-        <input autoFocus value={f.nama} onChange={e => set('nama', e.target.value)} placeholder="cth: 4 x 100M Campuran"
-          className="w-full h-12 border border-gray-300 rounded-xl px-3 text-base font-semibold" />
-      </label>
-      <div className="space-y-1.5">
-        <span className="text-xs font-bold text-gray-500">SIAPA BERTANDING</span>
-        <div className="flex flex-wrap gap-2">
-          <Pil on={f.jantina === 'L'} onClick={() => set('jantina', 'L')}>Lelaki</Pil>
-          <Pil on={f.jantina === 'P'} onClick={() => set('jantina', 'P')}>Perempuan</Pil>
-          <Pil on={f.jantina === 'C'} onClick={() => set('jantina', 'C')}>Campuran L + P</Pil>
-        </div>
-      </div>
-      {f.jantina === 'C' && (
-        <div className="bg-purple-50 border border-purple-200 rounded-xl p-4 space-y-3">
-          <span className="text-xs font-bold text-purple-800">BILANGAN LELAKI &amp; PEREMPUAN</span>
-          <div className="flex flex-wrap gap-2">
-            <Pil on={f.kuota === 'bebas'} onClick={() => set('kuota', 'bebas')}>Bebas</Pil>
-            <Pil on={f.kuota === 'tetap'} onClick={() => set('kuota', 'tetap')}>Tetapkan bilangan</Pil>
-          </div>
-          {f.kuota === 'tetap' && (
-            <div className="flex flex-wrap items-center gap-2.5 text-[15px] text-gray-700">
-              {isKumpulan ? 'Setiap pasukan:' : `Setiap ${unit}:`}
-              <input aria-label="Bilangan lelaki" type="number" min={0} value={f.L} onChange={e => set('L', e.target.value)} className={kotakNo} /> lelaki +
-              <input aria-label="Bilangan perempuan" type="number" min={0} value={f.P} onChange={e => set('P', e.target.value)} className={kotakNo} /> perempuan
-            </div>
-          )}
-        </div>
-      )}
-      <div className="space-y-1.5">
-        <span className="text-xs font-bold text-gray-500">SIAPA BOLEH MASUK</span>
-        <div className="flex flex-wrap gap-2">
-          {kumpulan.map(g => <Pil key={g.kunci} on={f.kumpulan.includes(g.kunci)} onClick={() => togolKumpulan(g.kunci)}>{g.label}</Pil>)}
-        </div>
-        <p className="text-xs text-gray-500">Pilih lebih dari satu = satu acara gabungan (Terbuka).</p>
-      </div>
-      <label className="block space-y-1.5">
-        <span className="text-xs font-bold text-gray-500">CORAK</span>
-        <select value={f.corak} onChange={e => set('corak', e.target.value)} className="h-11 border border-gray-300 rounded-lg px-2 text-sm bg-white">
-          {CORAK.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-        </select>
-      </label>
-      <div className="flex gap-2">
-        <button type="button" onClick={onSimpan} className="flex-1 min-h-[48px] bg-[#003399] text-white font-bold rounded-xl">Tambah</button>
-        <button type="button" onClick={onBatal} className="min-h-[48px] px-5 border border-gray-300 rounded-xl text-sm font-semibold">Batal</button>
       </div>
     </div>
   )

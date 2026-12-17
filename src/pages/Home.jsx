@@ -1776,7 +1776,7 @@ export default function Home() {
         const tableBody = items.map((item, idx) => {
           if (item._slotKhas) {
             slotKhasRowIndices.push(idx)
-            const jenisLabel = { perasmian: 'Perasmian Pembukaan', perasmian_penutup: 'Perasmian Penutup', rehearsal: 'Rehearsal', hadiah: 'Majlis Hadiah', rehat: 'Rehat', solat: 'Waktu Solat', lain: 'Lain-lain' }
+            const jenisLabel = { perasmian: 'Perasmian Pembukaan', perasmian_penutup: 'Perasmian Penutup', rehearsal: 'Rehearsal', latihan: 'Latihan', hadiah: 'Majlis Hadiah', rehat: 'Rehat', solat: 'Waktu Solat', lain: 'Lain-lain' }
             const label = jenisLabel[item._slotKhas.jenis] || 'Slot Khas'
             return ['—', item.masaMula || '—', `[ ${label} ] ${item._slotKhas.perkara}`, '', '', '']
           }
@@ -2324,6 +2324,7 @@ export default function Home() {
                                       perasmian:         { icon: '🎖', cls: 'bg-yellow-50 text-yellow-800' },
                                       perasmian_penutup: { icon: '🏁', cls: 'bg-yellow-50 text-yellow-800' },
                                       rehearsal:         { icon: '🎬', cls: 'bg-purple-50 text-purple-700' },
+                                      latihan:           { icon: '🎬', cls: 'bg-purple-50 text-purple-700' },
                                       hadiah:            { icon: '🏆', cls: 'bg-amber-50 text-amber-700' },
                                       rehat:             { icon: '☕', cls: 'bg-orange-50 text-orange-700' },
                                       solat:             { icon: '🕌', cls: 'bg-green-50 text-green-700' },

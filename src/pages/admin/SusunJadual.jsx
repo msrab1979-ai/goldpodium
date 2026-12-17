@@ -1,8 +1,10 @@
 /**
  * SusunJadual — tab "Jadual" dalam Acara & Jadual.
  *
- * Admin isi tarikh setiap hari + masa mula + minit setiap acara; sistem kira masa
- * berturutan. Rehat / Solat / Perasmian / Majlis Hadiah disusun sebaris (jadualKhas).
+ * Admin isi tarikh + masa mula setiap hari + minit setiap acara; sistem kira masa
+ * berturutan. Slot bukan acara (Rehearsal / Latihan / Perasmian / Rehat / Solat /
+ * Majlis Hadiah / Lain-lain) disusun sebaris (jadualKhas) — tiada nombor acara.
+ * Hari tanpa acara (persediaan, rehearsal) dibenarkan; hari disusun ikut tarikh.
  * Semua skrin lain (StartList Tab Hari, SchoolLanding, CetakKeputusan, pencatat)
  * baca tarikh/masa dari doc acara — jadi satu simpanan di sini terus sync.
  *
@@ -16,15 +18,23 @@ import { collection, doc, getDoc, getDocs, limit, query } from 'firebase/firesto
 import { db } from '../../firebase/config'
 import {
   SELANG_PILIHAN, susunAwal, kiraMasa, rancangNombor, semakUrutanAnak, masaKeMinit, minitKeMasa,
+  labelHari, susunHariIkutTarikh,
 } from '../../utils/jadualUtils'
 import { simpanJadual } from '../../utils/acaraSimpan'
 
+// Slot bukan acara — warna + label sama di senarai jadual dan butang tambah
 const SLOT_PANTAS = [
-  { jenis: 'rehat', perkara: 'Rehat', minit: 20 },
-  { jenis: 'solat', perkara: 'Solat', minit: 30 },
-  { jenis: 'perasmian', perkara: 'Perasmian', minit: 30 },
-  { jenis: 'hadiah', perkara: 'Majlis Hadiah', minit: 30 },
+  { jenis: 'rehearsal', perkara: 'Rehearsal', minit: 60, label: 'REHEARSAL', cls: 'bg-purple-50 border-purple-200 text-purple-800' },
+  { jenis: 'latihan', perkara: 'Latihan', minit: 60, label: 'LATIHAN', cls: 'bg-purple-50 border-purple-200 text-purple-800' },
+  { jenis: 'perasmian', perkara: 'Perasmian', minit: 30, label: 'PERASMIAN', cls: 'bg-yellow-50 border-yellow-300 text-yellow-900' },
+  { jenis: 'rehat', perkara: 'Rehat', minit: 20, label: 'REHAT', cls: 'bg-orange-50 border-orange-200 text-orange-900' },
+  { jenis: 'solat', perkara: 'Solat', minit: 30, label: 'SOLAT', cls: 'bg-green-50 border-green-200 text-green-900' },
+  { jenis: 'hadiah', perkara: 'Majlis Hadiah', minit: 30, label: 'HADIAH', cls: 'bg-amber-50 border-amber-200 text-amber-900' },
+  { jenis: 'lain', perkara: '', minit: 30, label: 'LAIN-LAIN', cls: 'bg-gray-50 border-gray-300 text-gray-800', butang: 'Lain-lain (taip sendiri)' },
 ]
+const GAYA_SLOT = Object.fromEntries(SLOT_PANTAS.map(s => [s.jenis, s]))
+GAYA_SLOT.perasmian_penutup = { ...GAYA_SLOT.perasmian, label: 'PENUTUP' }
+const gayaSlot = j => GAYA_SLOT[j] || GAYA_SLOT.lain
 
 function labelPeringkat(a) {
   if (['saringan_qf', 'saringan_sf', 'saringan'].includes(a.peringkat)) return { t: 'Saringan', c: 'bg-indigo-100 text-indigo-800' }
@@ -35,13 +45,20 @@ function labelPeringkat(a) {
 
 let slotSeq = 0
 
+function tambahTarikh(t, n) {
+  if (!t) return ''
+  const d = new Date(t)
+  d.setDate(d.getDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+
 export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
   const base = `tenants/${schoolId}/kejohanan/${kejId}`
   const acaraMap = useMemo(() => Object.fromEntries(acaraList.map(a => [a.id, a])), [acaraList])
 
   const [dimuat, setDimuat]   = useState(false)
   const [hariList, setHariList] = useState([''])
-  const [mula, setMula]       = useState('08:00')
+  const [mulaHari, setMulaHari] = useState(['08:00'])
   const [selang, setSelang]   = useState(10)
   const [items, setItems]     = useState([])
   const [slotPadam, setSlotPadam] = useState([])
@@ -66,9 +83,13 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
       const tarikhUnik = [...new Set([...acaraList.map(a => a.tarikhAcara), ...slots.map(s => s.tarikhAcara)].filter(Boolean))].sort()
       const kej = kejSnap?.exists() ? kejSnap.data() : {}
       const hari = tarikhUnik.length ? tarikhUnik : [kej.tarikhMula || '']
-      const masaAda = acaraList.map(a => masaKeMinit(a.masa)).filter(m => m !== null)
+      // Masa mula setiap hari = masa terawal acara/slot hari itu (lalai: terawal keseluruhan, atau 08:00)
+      const masaHari = t => [...acaraList.filter(a => a.tarikhAcara === t), ...slots.filter(x => x.tarikhAcara === t)]
+        .map(x => masaKeMinit(x.masa)).filter(m => m !== null)
+      const semua = hari.flatMap(masaHari)
+      const lalai = semua.length ? minitKeMasa(Math.min(...semua)) : '08:00'
       setHariList(hari)
-      if (masaAda.length) setMula(minitKeMasa(Math.min(...masaAda)))
+      setMulaHari(hari.map(t => { const m = masaHari(t); return m.length ? minitKeMasa(Math.min(...m)) : lalai }))
       setItems(susunAwal(acaraList, slots, hari))
       const adaPend = !pendSnap.empty, adaHeat = !heatSnap.empty
       const nomborKunci = adaPend || adaHeat || !jadSnap.empty
@@ -84,9 +105,11 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
     return () => { batal = true }
   }, [base, acaraList]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const masaMap  = useMemo(() => kiraMasa(items, hariList, mula, selang), [items, hariList, mula, selang])
+  const masaMap  = useMemo(() => kiraMasa(items, hariList, mulaHari, selang), [items, hariList, mulaHari, selang])
   const nomborBaru = useMemo(() => (ikutSusunan && !kunci.nombor ? rancangNombor(items, hariList.length) : null), [items, hariList, ikutSusunan, kunci.nombor])
   const salahUrutan = useMemo(() => semakUrutanAnak(items, acaraMap), [items, acaraMap])
+  const noHari = useMemo(() => labelHari(items, hariList.length), [items, hariList])
+  const namaHari = h => (noHari[h] ? `Hari ${noHari[h]}` : 'Hari tanpa acara')
 
   function gerak(idx, arah) {
     const j = idx + arah
@@ -100,7 +123,7 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
       const [asal] = n.splice(idx, 1)
       const it = { ...asal, hari: h }
       const akhir = n.map(i => i.hari).lastIndexOf(h)
-      n.splice(akhir + 1, 0, it)
+      n.splice(akhir >= 0 ? akhir + 1 : n.filter(i => i.hari < h).length, 0, it)
       return n
     })
     setSiap(false)
@@ -109,33 +132,49 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
     setItems(x => {
       const n = [...x]
       const akhir = n.map(i => i.hari).lastIndexOf(h)
-      n.splice(akhir + 1, 0, { jenis: 'slot', id: `baru${++slotSeq}`, hari: h, perkara: s.perkara, slotJenis: s.jenis, minit: s.minit })
+      const pos = akhir >= 0 ? akhir + 1 : n.filter(i => i.hari < h).length
+      n.splice(pos, 0, { jenis: 'slot', id: `baru${++slotSeq}`, hari: h, perkara: s.perkara, slotJenis: s.jenis, minit: s.minit })
       return n
     })
     setSiap(false)
   }
-  function ubahSlot(id, patch) { setItems(x => x.map(i => i.id === id ? { ...i, ...patch } : i)); setSiap(false) }
+  function ubahItem(id, patch) { setItems(x => x.map(i => i.id === id ? { ...i, ...patch } : i)); setSiap(false) }
   function padamSlot(id) {
     if (!id.startsWith('baru')) setSlotPadam(p => [...p, id])
     setItems(x => x.filter(i => i.id !== id))
     setSiap(false)
   }
-  function tambahHari() {
-    const akhir = hariList[hariList.length - 1]
-    let next = ''
-    if (akhir) { const d = new Date(akhir); d.setDate(d.getDate() + 1); next = d.toISOString().slice(0, 10) }
-    setHariList(h => [...h, next]); setSiap(false)
+  // Tukar tarikh → hari disusun semula ikut tarikh (hari rehearsal naik ke atas sendiri)
+  function tukarTarikh(h, v) {
+    const r = susunHariIkutTarikh(hariList.map((x, i) => i === h ? v : x), mulaHari, items)
+    setHariList(r.hariList); setMulaHari(r.mulaHari); setItems(r.items); setSiap(false)
+  }
+  function tambahHari(tanpaAcara) {
+    const ada = hariList.filter(Boolean).sort()
+    const t = tanpaAcara ? tambahTarikh(ada[0], -1) : tambahTarikh(ada[ada.length - 1], 1)
+    const r = susunHariIkutTarikh([...hariList, t], [...mulaHari, mulaHari[mulaHari.length - 1] || '08:00'], items)
+    setHariList(r.hariList); setMulaHari(r.mulaHari); setItems(r.items); setSiap(false)
   }
   function buangHari(h) {
-    if (items.some(i => i.hari === h)) return setErr(`Pindahkan semua acara Hari ${h + 1} dahulu.`)
+    if (items.some(i => i.hari === h && i.jenis === 'acara')) return setErr(`Pindahkan semua acara ${namaHari(h)} dahulu.`)
+    setErr('')
+    setSlotPadam(p => [...p, ...items.filter(i => i.hari === h && !String(i.id).startsWith('baru')).map(i => i.id)])
     setHariList(l => l.filter((_, i) => i !== h))
-    setItems(x => x.map(i => i.hari > h ? { ...i, hari: i.hari - 1 } : i))
+    setMulaHari(l => l.filter((_, i) => i !== h))
+    setItems(x => x.filter(i => i.hari !== h).map(i => i.hari > h ? { ...i, hari: i.hari - 1 } : i))
+    setSiap(false)
+  }
+  // Minit lalai — terpakai kepada SEMUA acara (boleh ubah satu-satu selepas itu)
+  function tetapSemuaMinit(m) {
+    setSelang(m)
+    setItems(x => x.map(i => i.jenis === 'acara' ? { ...i, minit: m } : i))
+    setSiap(false)
   }
 
   async function simpan() {
     setErr('')
     const kosong = hariList.findIndex(t => !t)
-    if (kosong >= 0) return setErr(`Pilih tarikh untuk Hari ${kosong + 1}.`)
+    if (kosong >= 0) return setErr(`Pilih tarikh untuk ${namaHari(kosong)}.`)
     if (new Set(hariList).size !== hariList.length) return setErr('Dua hari mempunyai tarikh yang sama.')
     setSaving(true)
     try {
@@ -156,26 +195,35 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
   }
 
   const kotak = 'h-11 border border-gray-300 rounded-lg px-3 text-[15px] font-semibold bg-white'
+  const bilAcara = items.filter(i => i.jenis === 'acara').length
+  const bilSlot = items.length - bilAcara
+  const bilHariAcara = noHari.filter(Boolean).length
 
   return (
-    <div className="space-y-4 max-w-4xl mx-auto">
+    <div className="space-y-4 max-w-5xl mx-auto">
       <section className="bg-white border border-gray-200 rounded-2xl px-5 py-4 flex flex-wrap items-end gap-4">
-        <label className="flex flex-col gap-1.5 text-xs font-bold text-gray-500">MULA
-          <input type="time" value={mula} onChange={e => { setMula(e.target.value); setSiap(false) }} className={kotak} />
-        </label>
-        <label className="flex flex-col gap-1.5 text-xs font-bold text-gray-500">SETIAP ACARA
-          <select value={selang} onChange={e => { setSelang(Number(e.target.value)); setSiap(false) }} className={kotak}>
+        <label className="flex flex-col gap-1.5 text-xs font-bold text-gray-500">MINIT SETIAP ACARA (SEMUA)
+          <select value={selang} onChange={e => tetapSemuaMinit(Number(e.target.value))} className={kotak}>
             {SELANG_PILIHAN.map(m => <option key={m} value={m}>{m} minit</option>)}
           </select>
         </label>
-        <button type="button" onClick={tambahHari} className="h-11 px-4 rounded-lg border border-dashed border-gray-400 text-sm font-semibold text-gray-700">
-          + Hari {hariList.length + 1}
-        </button>
         <label className="flex items-center gap-2 text-sm text-gray-700 min-h-[44px] ml-auto">
           <input type="checkbox" checked={ikutSusunan} disabled={kunci.nombor} onChange={e => { setIkutSusunan(e.target.checked); setSiap(false) }}
             className="w-5 h-5 accent-[#003399]" />
           Nombor acara ikut susunan
         </label>
+      </section>
+
+      <section className="bg-white border border-gray-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-gray-700">
+        <b>Petunjuk:</b>
+        <span className="flex items-center gap-2">
+          <span className="text-xs font-extrabold text-[#003399] bg-blue-50 border border-blue-200 rounded-md px-2 py-0.5">#101</span>
+          Acara — ada nombor, start list, keputusan, pingat
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="text-xs font-extrabold text-purple-800 bg-purple-50 border border-purple-200 rounded-md px-2 py-0.5">SLOT</span>
+          Bukan acara — tiada nombor, papar dalam jadual awam &amp; PDF
+        </span>
       </section>
 
       {kunci.nombor && (
@@ -192,31 +240,51 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
       {hariList.map((tarikh, h) => {
         const baris = items.map((it, idx) => ({ it, idx })).filter(x => x.it.hari === h)
         const akhirMasa = baris.length ? (() => { const m = masaMap[baris[baris.length - 1].it.id]; return minitKeMasa(masaKeMinit(m.masa) + m.minit) })() : null
+        const tanpaAcara = !noHari[h]
         return (
-          <section key={h} className="bg-white border border-gray-200 rounded-2xl overflow-hidden">
-            <div className="px-5 py-3 bg-blue-50 flex flex-wrap items-center gap-3">
-              <b className="text-[15px] text-blue-900">Hari {h + 1}</b>
-              <input type="date" aria-label={`Tarikh hari ${h + 1}`} value={tarikh}
-                onChange={e => { const v = e.target.value; setHariList(l => l.map((x, i) => i === h ? v : x)); setSiap(false) }}
+          <section key={h} className={`bg-white rounded-2xl overflow-hidden border ${tanpaAcara ? 'border-2 border-purple-300' : 'border-gray-200'}`}>
+            <div className={`px-5 py-3 flex flex-wrap items-center gap-3 ${tanpaAcara ? 'bg-purple-50' : 'bg-blue-50'}`}>
+              <b className={`text-[15px] ${tanpaAcara ? 'text-purple-900' : 'text-blue-900'}`}>{namaHari(h)}</b>
+              {tanpaAcara && <span className="text-[11px] font-extrabold text-white bg-purple-700 rounded-full px-2.5 py-0.5">PERSEDIAAN</span>}
+              <input type="date" aria-label={`Tarikh ${namaHari(h)}`} value={tarikh} onChange={e => tukarTarikh(h, e.target.value)}
                 className="h-10 border border-gray-300 rounded-lg px-2 text-sm bg-white" />
-              <span className="text-sm text-gray-600 flex-1">{baris.filter(x => x.it.jenis === 'acara').length} acara{akhirMasa ? ` · tamat ${akhirMasa}` : ''}</span>
+              <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700">Mula
+                <input type="time" value={mulaHari[h] || '08:00'} aria-label={`Masa mula ${namaHari(h)}`}
+                  onChange={e => { const v = e.target.value; setMulaHari(l => l.map((x, i) => i === h ? v : x)); setSiap(false) }}
+                  className="h-10 border border-gray-300 rounded-lg px-2 text-sm bg-white" />
+              </label>
+              <span className="text-sm text-gray-600 flex-1">
+                {baris.filter(x => x.it.jenis === 'acara').length} acara · {baris.filter(x => x.it.jenis === 'slot').length} slot{akhirMasa ? ` · tamat ${akhirMasa}` : ''}
+              </span>
               {hariList.length > 1 && (
                 <button type="button" onClick={() => buangHari(h)} className="text-sm text-red-700 min-h-[44px]">Buang hari</button>
               )}
             </div>
             <div className="divide-y divide-gray-100">
+              {baris.length === 0 && (
+                <p className="m-4 py-4 text-center text-sm text-gray-500 border-2 border-dashed border-gray-200 rounded-xl">Belum ada slot. Tambah di bawah.</p>
+              )}
               {baris.map(({ it, idx }) => {
                 const m = masaMap[it.id]
                 if (it.jenis === 'slot') {
+                  const g = gayaSlot(it.slotJenis)
                   return (
-                    <div key={it.id} className="flex flex-wrap items-center gap-2 px-4 py-2 bg-amber-50">
+                    <div key={it.id} className={`flex flex-wrap items-center gap-2 px-4 py-2 ${g.cls}`}>
                       <Gerak onAtas={() => gerak(idx, -1)} onBawah={() => gerak(idx, 1)} />
-                      <span className="w-14 text-sm text-amber-900 font-semibold">{m?.masa}</span>
-                      <input value={it.perkara} onChange={e => ubahSlot(it.id, { perkara: e.target.value })} aria-label="Nama slot"
-                        className="flex-1 min-w-[140px] h-10 border border-amber-200 rounded-lg px-2 text-sm font-bold bg-white" />
-                      <input type="number" min={5} value={it.minit} onChange={e => ubahSlot(it.id, { minit: Number(e.target.value) || 5 })} aria-label="Minit"
-                        className="w-16 h-10 border border-amber-200 rounded-lg px-2 text-sm text-center bg-white" />
-                      <span className="text-xs text-amber-800">minit</span>
+                      <span className="w-14 text-sm font-bold">{m?.masa}</span>
+                      <span className={`text-[11px] font-extrabold rounded-md border bg-white px-2 py-0.5 ${g.cls}`}>{g.label}</span>
+                      <input value={it.perkara} onChange={e => ubahItem(it.id, { perkara: e.target.value })} aria-label="Nama slot"
+                        placeholder="Taip nama, cth: Taklimat pengurus pasukan"
+                        className="flex-1 min-w-[160px] h-10 border border-gray-200 rounded-lg px-2 text-sm font-bold bg-white text-gray-900" />
+                      <input type="number" min={5} value={it.minit} onChange={e => ubahItem(it.id, { minit: Number(e.target.value) || 5 })} aria-label="Minit"
+                        className="w-16 h-10 border border-gray-200 rounded-lg px-2 text-sm text-center bg-white text-gray-900" />
+                      <span className="text-xs">minit</span>
+                      {hariList.length > 1 && (
+                        <select value={it.hari} onChange={e => tukarHari(idx, Number(e.target.value))} aria-label="Pindah hari"
+                          className="h-10 border border-gray-300 rounded-lg px-1 text-sm bg-white text-gray-900">
+                          {hariList.map((_, i) => <option key={i} value={i}>{namaHari(i)}</option>)}
+                        </select>
+                      )}
                       <button type="button" onClick={() => padamSlot(it.id)} className="min-h-[44px] px-2 text-sm text-red-700">Buang</button>
                     </div>
                   )
@@ -226,31 +294,48 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
                 return (
                   <div key={it.id} className={`flex flex-wrap items-center gap-2 px-4 py-2 ${salahUrutan.includes(it.id) ? 'bg-amber-50' : ''}`}>
                     <Gerak onAtas={() => gerak(idx, -1)} onBawah={() => gerak(idx, 1)} />
-                    <b className="w-12 text-[#003399] text-sm">{nomborBaru ? nomborBaru[it.id] : it.id}</b>
-                    <span className="w-14 text-sm text-gray-600">{m?.masa}</span>
+                    <span className="w-14 text-sm font-bold text-gray-900">{m?.masa}</span>
+                    <span className="text-xs font-extrabold text-[#003399] bg-blue-50 border border-blue-200 rounded-md px-2 py-0.5">#{nomborBaru ? nomborBaru[it.id] : it.id}</span>
                     <span className="flex-1 min-w-[160px] text-sm text-gray-900">{a.namaAcara || it.id}</span>
                     <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 ${p.c}`}>{p.t}</span>
+                    <input type="number" min={1} value={it.minit ?? selang} onChange={e => ubahItem(it.id, { minit: Number(e.target.value) || selang })}
+                      aria-label={`Minit ${a.namaAcara || it.id}`}
+                      className="w-16 h-10 border border-gray-300 rounded-lg px-2 text-sm text-center bg-white" />
+                    <span className="text-xs text-gray-600">minit</span>
                     {hariList.length > 1 && (
                       <select value={it.hari} onChange={e => tukarHari(idx, Number(e.target.value))} aria-label="Pindah hari"
                         className="h-10 border border-gray-300 rounded-lg px-1 text-sm bg-white">
-                        {hariList.map((_, i) => <option key={i} value={i}>Hari {i + 1}</option>)}
+                        {hariList.map((_, i) => <option key={i} value={i}>{namaHari(i)}</option>)}
                       </select>
                     )}
                   </div>
                 )
               })}
             </div>
-            <div className="flex flex-wrap gap-2 px-4 py-3 border-t border-gray-100">
+            <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-t border-gray-100">
+              <span className="text-sm font-semibold text-gray-700">Tambah slot:</span>
               {SLOT_PANTAS.map(s => (
                 <button key={s.jenis} type="button" onClick={() => tambahSlot(h, s)}
-                  className="min-h-[44px] px-4 rounded-full border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50">
-                  + {s.perkara}
+                  className={`min-h-[44px] px-3.5 rounded-lg border border-dashed text-sm font-semibold hover:brightness-95 ${s.cls}`}>
+                  + {s.butang || s.perkara}
                 </button>
               ))}
             </div>
           </section>
         )
       })}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => tambahHari(false)}
+          className="min-h-[48px] px-4 rounded-xl border-2 border-dashed border-gray-400 bg-white text-sm font-bold text-gray-800">
+          + Tambah hari pertandingan
+        </button>
+        <button type="button" onClick={() => tambahHari(true)}
+          className="min-h-[48px] px-4 rounded-xl border-2 border-dashed border-purple-300 bg-purple-50 text-sm font-bold text-purple-800">
+          + Tambah hari tanpa acara (rehearsal / latihan)
+        </button>
+        <span className="text-sm text-gray-600">Hari disusun sendiri ikut tarikh.</span>
+      </div>
 
       <section className="bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-sm text-green-900">
         <b>Satu jadual, terus muncul di:</b> Start List · Halaman Awam · Pencatat · Cetak Keputusan · Buku Kejohanan
@@ -259,10 +344,15 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
       {err && <p className="text-sm text-red-700">{err}</p>}
       {siap && <p className="text-sm font-bold text-green-700">Jadual disimpan.</p>}
 
-      <button onClick={simpan} disabled={saving}
-        className="w-full min-h-[56px] bg-[#003399] hover:bg-[#002277] disabled:opacity-50 text-white text-base font-bold rounded-xl">
-        {saving ? 'Menyimpan…' : 'Simpan Jadual'}
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="flex-1 text-sm text-gray-700">
+          <b className="text-[#003399]">{bilHariAcara} hari pertandingan</b> · {bilAcara} acara · {bilSlot} slot bukan acara
+        </p>
+        <button onClick={simpan} disabled={saving}
+          className="min-h-[56px] px-8 bg-[#003399] hover:bg-[#002277] disabled:opacity-50 text-white text-base font-bold rounded-xl">
+          {saving ? 'Menyimpan…' : 'Simpan Jadual'}
+        </button>
+      </div>
     </div>
   )
 }

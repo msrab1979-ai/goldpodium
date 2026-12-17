@@ -42,7 +42,7 @@ sukan boleh guna RUMAH MERAH/BIRU dll.
 - Stats/tab jenis disorok bila `jenisValues.length<=1`. User mahu UI SANGAT ringkas
   (tolak versi 3-skrin templat) — satu soalan, satu butang.
 
-## Aliran Acara Pemula P1–P7 (2026-12-17, belum deploy)
+## Aliran Acara Pemula P1–P7 (deployed 2026-12-17)
 Kajian: `KAJIAN-ACARA-FLOW.md`. Aliran: Kategori → Acara → Jadual → Tetapan Final.
 - **P6** `utils/hadAcaraUtils.js` KONGSI validasi + PP: `acaraIsKumpulan` (relay tanpa
   `isIndividu` = kumpulan), `hadRelay` = pasukan(`acara.hadAtletPerSekolah`) × (saiz +
@@ -75,6 +75,26 @@ Kajian: `KAJIAN-ACARA-FLOW.md`. Aliran: Kategori → Acara → Jadual → Tetapa
 - Ujian: test-had-acara 26 · test-pembina-acara 28 · test-jadual 12 · test-final-auto 26 ·
   test-bib 10 · test-acara-simpan-e2e 18 (emulator, rules terbuka di luar repo).
 - Bug lama dibaiki: `QuickJanaModal` (StartList) crash — `kategoriList` tidak dihantar.
+
+## Pembina Matriks B + Panel Terbuka + Jadual Persediaan (2026-12-17, belum deploy)
+Mockup: artifact "Mockup acara Terbuka" (Pilihan B v4 + Tab Jadual) — user pilih B (ringkas).
+- **PembinaAcara (matriks B):** setiap baris ada CARA `Ikut umur | Terbuka`, JANTINA
+  `LP | L | P | C`, HAD setiap sekolah/rumah (relay: pasukan × orang + simpanan → `acara.saizPasukan`),
+  HASIL + ayat biasa bawah baris, Campuran → Komposisi Bebas / Tetapkan (→ `kuotaJantina`;
+  individu = MAKS, relay = sekurang-kurangnya). Langkah akhir "Lihat senarai N acara" (nombor sebenar).
+  `BorangSendiri` dibuang (terbuka/campuran kini dalam matriks). Had murid (individu/kumpulan)
+  kekal global; `hadKategori` TIDAK lagi tulis saiz/simpanan ke kategori.
+- `binaDocAcara` baris terima `mod`/`jantina`/`had`/`kuotaJantina` — tanpa medan = perangai asal.
+  Terbuka 1 umur = acara biasa. Ikut + C = satu acara campuran setiap umur.
+- **PanelTerbuka** (AcaraSetup Tambah/Edit): Satu kategori / Terbuka → Jantina → Umur (kumpulan
+  `kumpulanKategori`) → ringkasan; mod Lanjutan (cip kod) untuk data tak boleh dibaca.
+  Util `terbukaUtils.js`. Data kekal `kategoriKod:'TERBUKA'` + `kategoriTerbuka[]`. Kelayakan PP =
+  kategori TERENDAH atlet dalam senarai — pilih B12 sahaja ≠ "bawah 12".
+- **SusunJadual:** mula ikut hari, minit setiap acara (`masaJangka`, "Minit semua" = set semua),
+  slot + Rehearsal / Latihan / Lain-lain (warna ikut jenis), hari tanpa acara ("PERSEDIAAN",
+  tidak dinombor), hari disusun ikut tarikh (`susunHariIkutTarikh`), `rancangNombor` langkau hari
+  tanpa acara (Hari 1 kekal 1xx). Label `latihan` ditambah di SchoolLanding/Home/SlotKhas.
+- Ujian: test-pembina-acara 37 · test-jadual 19 · terbukaUtils 21 (skrip scratchpad).
 
 ## Stack
 - React + Vite + TailwindCSS

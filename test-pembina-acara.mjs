@@ -64,5 +64,28 @@ t('atlet P layak campuran Terbuka', katLayakP.some(k => camp.kategoriTerbuka.inc
 const s1 = binaDocAcara({ kumpulan: gM, had, sendiri: [{ nama: 'Lari Karung', jantina: 'P', kumpulan: ['12'] }] })
 t('sendiri satu kumpulan P = kategori P12 biasa', s1.length === 1 && s1[0].data.kategoriKod === 'P12' && !s1[0].data.isTerbuka)
 
+
+// ── Matriks B: mod / jantina / had setiap baris ──
+const gS = kumpulanKategori([12, 11, 10].flatMap(u => ['L', 'P'].map(j => ({ kod: `${j}${u}`, umurHad: u }))))
+const mb = binaDocAcara({ kumpulan: gS, had, baris: [
+  { nama: 'Lari Dalam Guni', mod: 'terbuka', jantina: 'LP', tanda: ['11', '12'], had: { atlet: 3 } },
+  { nama: '100M', mod: 'ikut', jantina: 'L', tanda: ['12', '10'] },
+  { nama: 'Lari Berpasangan', mod: 'terbuka', jantina: 'C', tanda: ['12', '11'], had: { atlet: 2 }, kuotaJantina: { L: 1, P: 1 } },
+  { nama: 'Bawa Bola', mod: 'ikut', jantina: 'C', tanda: ['12', '11'] },
+  { nama: '4 x 50M', mod: 'terbuka', jantina: 'P', tanda: ['12', '11'], had: { pasukan: 2, saiz: 6, simpanan: 1 } },
+  { nama: 'Lompat Katak', mod: 'terbuka', jantina: 'L', tanda: ['12'] },
+] })
+const nm = mb.map(d => d.data)
+t('terbuka LP = 2 acara (L & P), umur ikut susunan kumpulan', nm[0].isTerbuka && nm[0].jantina === 'L' && nm[0].kategoriTerbuka.join() === 'L12,L11'
+  && nm[1].jantina === 'P' && nm[1].kategoriTerbuka.join() === 'P12,P11' && nm[0].kelas === 'Lelaki B12/B11')
+t('had baris menimpa had global', nm[0].hadAtletPerSekolah === 3 && nm[2].hadAtletPerSekolah === 2)
+t('ikut L sahaja = L12, L10', nm[2].kategoriKod === 'L12' && nm[3].kategoriKod === 'L10' && nm[2].jantina === 'L')
+t('terbuka C = 1 acara campuran + kuota', nm[4].jantina === 'C' && nm[4].kategoriTerbuka.join() === 'L12,P12,L11,P11' && nm[4].kuotaJantina.L === 1)
+t('ikut C = 1 acara campuran setiap umur', nm[5].jantina === 'C' && nm[5].kategoriTerbuka.join() === 'L12,P12' && nm[6].kategoriTerbuka.join() === 'L11,P11')
+t('relay terbuka P had pasukan/saiz baris', nm[7].isTerbuka && nm[7].hadAtletPerSekolah === 2 && nm[7].saizPasukan === 6 && nm[7].simpananPasukan === 1)
+t('terbuka 1 umur = acara biasa', nm[8].kategoriKod === 'L12' && !nm[8].isTerbuka)
+t('jumlah matriks B = 9', mb.length === 9)
+t('baris tanpa mod/jantina = perangai asal', binaDocAcara({ kumpulan: gS, had, baris: [{ nama: '60M', tanda: ['12'] }] }).length === 2)
+
 console.log(`${lulus}/${lulus + gagal} lulus`)
 process.exit(gagal ? 1 : 0)

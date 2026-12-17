@@ -35,6 +35,8 @@ import {
 } from '../../utils/pembinaAcaraUtils'
 import { bacaModTenant, MOD_RUMAH } from '../../utils/modTenant'
 import PembinaAcara from './PembinaAcara'
+import PanelTerbuka from './PanelTerbuka'
+import { kumpulanKategori, kelasTerbuka, kuotaUntukSimpan } from '../../utils/terbukaUtils'
 import SusunJadual from './SusunJadual'
 
 // ─── Gold Podium helpers ──────────────────────────────────────────────────────
@@ -269,9 +271,9 @@ function EditAcaraRow({ acara, schoolId, kejId, kategoriList, acaraList, onSaved
   const [err, setErr]                   = useState('')
   const [isTerbuka, setIsTerbuka]       = useState(acara.isTerbuka || false)
   const [katTerbuka, setKatTerbuka]     = useState(acara.kategoriTerbuka || [])
-  const toggleKatTerbuka = React.useCallback((kod) => {
-    setKatTerbuka(prev => prev.includes(kod) ? prev.filter(x => x !== kod) : [...prev, kod])
-  }, [])
+  const [kuota, setKuota]               = useState({ L: acara.kuotaJantina?.L ?? '', P: acara.kuotaJantina?.P ?? '' })
+  // Acara Terbuka lama dengan kategoriTerbuka [] = semua kategori — jangan paksa pilih umur semula
+  const terbukaSemuaLama = !!acara.isTerbuka && !(acara.kategoriTerbuka || []).length
 
   // ── Tambah Final Serentak (untuk saringan yg dah ada) ────────────────────────
   const [withFinal,   setWithFinal]   = useState(false)
@@ -282,9 +284,12 @@ function EditAcaraRow({ acara, schoolId, kejId, kategoriList, acaraList, onSaved
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
   const selectedKat = kategoriList.find(k => k.kod === form.kategoriKod)
-  const kelas       = form.kategoriKod
+  const kelas       = isTerbuka
+    ? kelasTerbuka(kumpulanKategori(kategoriList), katTerbuka, form.jantina)
+    : form.kategoriKod
     ? (selectedKat?.label || (selectedKat?.umurHad ? `${form.jantina} Bwh ${selectedKat.umurHad}` : `${form.jantina} ${form.kategoriKod}`))
     : form.jantina
+  const kuotaSimpan = kuotaUntukSimpan(isTerbuka, form.jantina, kuota)
   const namaFull    = `${form.namaAcaraPendek} ${kelas}`.trim()
   const isPadang    = ['padang_lompat', 'padang_balin'].includes(form.jenisAcara)
   const PERINGKAT_DENGAN_HEAT = ['saringan_qf', 'saringan_sf', 'separuh_akhir']
@@ -337,6 +342,8 @@ function EditAcaraRow({ acara, schoolId, kejId, kategoriList, acaraList, onSaved
       noAcara: fId, aceraId: fId,
       namaAcara: fNamaFull, namaAcaraPendek: form.namaAcaraPendek.trim(),
       kelas, jantina: form.jantina, kategoriKod: isTerbuka ? 'TERBUKA' : form.kategoriKod,
+      isTerbuka, kategoriTerbuka: isTerbuka ? katTerbuka : [],
+      ...(kuotaSimpan ? { kuotaJantina: kuotaSimpan } : {}),
       jenisAcara: form.jenisAcara,
       isIndividu: form.isIndividu,
       tarikhAcara: fTarikh, masa: finalMasa || '', lokasi: form.lokasi, sesi: 'Petang',
@@ -357,7 +364,8 @@ function EditAcaraRow({ acara, schoolId, kejId, kategoriList, acaraList, onSaved
   async function handleSave() {
     setErr('')
     if (!form.namaAcaraPendek.trim()) return setErr('Nama wajib')
-    if (!isTerbuka && !form.kategoriKod) return setErr('Kategori wajib')
+    if (!isTerbuka && (!form.kategoriKod || form.kategoriKod === 'TERBUKA')) return setErr('Kategori wajib')
+    if (isTerbuka && katTerbuka.length === 0 && !terbukaSemuaLama) return setErr('Pilih sekurang-kurangnya satu umur')
     if (form.peringkatMode === 'separuh_akhir' && !form.parentAcaraId)
       return setErr('Pilih acara QF sebelum SF')
     if (form.peringkatMode === 'final_p' && !form.parentAcaraId)
@@ -391,6 +399,8 @@ function EditAcaraRow({ acara, schoolId, kejId, kategoriList, acaraList, onSaved
         kategoriTerbuka:   isTerbuka ? katTerbuka : [],
         updatedAt:         serverTimestamp(),
       }
+      // Kuota jantina diurus panel Terbuka; acara bukan Terbuka tidak disentuh
+      if (isTerbuka) updates.kuotaJantina = kuotaSimpan || deleteField()
       // Sahkan nombor paparan sebelum tulis — tolak perlanggaran yang
       // akan menyebabkan dua baris kelihatan sama kepada pengguna.
       {
@@ -452,11 +462,17 @@ function EditAcaraRow({ acara, schoolId, kejId, kategoriList, acaraList, onSaved
         </td>
         {/* Jantina */}
         <td className="px-1.5 py-1.5">
-          <select value={form.jantina} onChange={e => set('jantina', e.target.value)} className={ic + ' w-14'}>
-            <option value="L">L</option>
-            <option value="P">P</option>
-            <option value="Campuran">C</option>
-          </select>
+          {isTerbuka ? (
+            <span className="text-[9px] font-bold px-2 py-1 rounded-full bg-orange-100 text-orange-700">
+              {['C', 'Campuran'].includes(form.jantina) ? 'L+P' : form.jantina}
+            </span>
+          ) : (
+            <select value={form.jantina} onChange={e => set('jantina', e.target.value)} className={ic + ' w-14'}>
+              <option value="L">L</option>
+              <option value="P">P</option>
+              <option value="Campuran">C</option>
+            </select>
+          )}
         </td>
         {/* Jenis */}
         <td className="px-1.5 py-1.5">
@@ -532,36 +548,15 @@ function EditAcaraRow({ acara, schoolId, kejId, kategoriList, acaraList, onSaved
           </div>
         </td>
       </tr>
-      {/* Panel Acara Terbuka — EditAcaraRow */}
-      <tr className="bg-orange-50/60 border-b border-orange-100">
-        <td colSpan={10} className="px-3 py-1.5">
-          <div className="flex items-start gap-3 flex-wrap">
-            <label className="flex items-center gap-1.5 cursor-pointer select-none mt-0.5">
-              <button type="button" onClick={() => setIsTerbuka(v => !v)}
-                className={`relative inline-flex h-4 w-8 shrink-0 rounded-full transition-colors ${isTerbuka ? 'bg-orange-500' : 'bg-gray-300'}`}>
-                <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform mt-[1px] ${isTerbuka ? 'translate-x-[18px]' : 'translate-x-[1px]'}`} />
-              </button>
-              <span className="text-[10px] font-bold text-orange-700">Acara Terbuka</span>
-            </label>
-            {isTerbuka && (
-              <div className="mt-1">
-                <p className="text-[9px] text-gray-400 mb-1">Kategori layak (klik untuk pilih/buang):</p>
-                <div className="flex flex-wrap gap-1">
-                  {kategoriList.map(k => {
-                    const dipilih = katTerbuka.includes(k.kod)
-                    return (
-                      <button key={k.kod} type="button"
-                        onClick={() => toggleKatTerbuka(k.kod)}
-                        className={`text-[9px] font-bold px-2 py-0.5 rounded-full border transition-all ${dipilih ? 'bg-orange-500 text-white border-orange-500' : 'bg-white text-gray-500 border-gray-300'}`}>
-                        {dipilih ? '✓ ' : ''}{k.kod}
-                      </button>
-                    )
-                  })}
-                </div>
-                {katTerbuka.length === 0 && <p className="text-[9px] text-red-500 mt-1">Pilih sekurang-kurangnya 1 kategori</p>}
-              </div>
-            )}
-          </div>
+      {/* Panel Acara Terbuka — EditAcaraRow (jantina × umur → kategoriTerbuka) */}
+      <tr className="bg-orange-50/40 border-b border-orange-100">
+        <td colSpan={10} className="px-3 py-2">
+          <PanelTerbuka kategoriList={kategoriList} kategoriKod={form.kategoriKod}
+            isTerbuka={isTerbuka} setIsTerbuka={setIsTerbuka}
+            jantina={form.jantina} setJantina={j => set('jantina', j)}
+            katTerbuka={katTerbuka} setKatTerbuka={setKatTerbuka}
+            kuota={kuota} setKuota={setKuota} isKumpulan={!form.isIndividu}
+            kosongSemua={terbukaSemuaLama} />
         </td>
       </tr>
       {/* Panel auto-create acara seterusnya — untuk Saringan, QF, SF */}
@@ -661,12 +656,10 @@ function AddAcaraRow({ tarikhAcara, schoolId, kejId, kategoriList, acaraList, on
   const [err, setErr]               = useState('')
   const [isTerbuka, setIsTerbuka]   = useState(false)
   const [katTerbuka, setKatTerbuka] = useState([])
+  const [kuota, setKuota]           = useState({ L: '', P: '' })
   const [sisipMode, setSisipMode]   = useState(false)
   const [sisipLog, setSisipLog]     = useState('')
 
-  const toggleKatTerbuka = React.useCallback((kod) => {
-    setKatTerbuka(prev => prev.includes(kod) ? prev.filter(x => x !== kod) : [...prev, kod])
-  }, [])
   const nameRef                   = React.useRef()
 
   useEffect(() => { nameRef.current?.focus() }, [])
@@ -685,9 +678,12 @@ function AddAcaraRow({ tarikhAcara, schoolId, kejId, kategoriList, acaraList, on
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
   const selectedKat  = kategoriList.find(k => k.kod === form.kategoriKod)
-  const kelas        = form.kategoriKod
+  const kelas        = isTerbuka
+    ? kelasTerbuka(kumpulanKategori(kategoriList), katTerbuka, form.jantina)
+    : form.kategoriKod
     ? (selectedKat?.label || (selectedKat?.umurHad ? `${form.jantina} Bwh ${selectedKat.umurHad}` : `${form.jantina} ${form.kategoriKod}`))
     : form.jantina
+  const kuotaSimpan  = kuotaUntukSimpan(isTerbuka, form.jantina, kuota)
   const namaFull     = `${form.namaAcaraPendek} ${kelas}`.trim()
   const isPadang     = ['padang_lompat', 'padang_balin'].includes(form.jenisAcara)
   const PERINGKAT_DENGAN_HEAT = ['saringan_qf', 'saringan_sf', 'separuh_akhir']
@@ -748,6 +744,8 @@ function AddAcaraRow({ tarikhAcara, schoolId, kejId, kategoriList, acaraList, on
       namaAcara: `${form.namaAcaraPendek.trim()} ${kelas}`.trim(),
       namaAcaraPendek: form.namaAcaraPendek.trim(),
       kelas, jantina: form.jantina, kategoriKod: isTerbuka ? 'TERBUKA' : form.kategoriKod,
+      isTerbuka, kategoriTerbuka: isTerbuka ? katTerbuka : [],
+      ...(kuotaSimpan ? { kuotaJantina: kuotaSimpan } : {}),
       jenisAcara: form.jenisAcara, isIndividu: form.isIndividu,
       tarikhAcara: tarikh || tarikhAcara, masa: masa || '', lokasi: form.lokasi, sesi: 'Petang',
       peringkat: peringkatVal, parentAcaraId: parentAcaraIdVal,
@@ -807,6 +805,7 @@ function AddAcaraRow({ tarikhAcara, schoolId, kejId, kategoriList, acaraList, on
       hadAtletPerSekolah: Number(form.hadAtletPerSekolah),
       isTerbuka: isTerbuka,
       kategoriTerbuka: isTerbuka ? katTerbuka : [],
+      ...(kuotaSimpan ? { kuotaJantina: kuotaSimpan } : {}),
       statusAcara: 'akan_datang', isAktif: true,
     }
   }
@@ -817,7 +816,8 @@ function AddAcaraRow({ tarikhAcara, schoolId, kejId, kategoriList, acaraList, on
     const docId = String(form.noAcara).trim()
     if (!docId)                       return setErr('No Acara wajib')
     if (!form.namaAcaraPendek.trim()) return setErr('Nama acara wajib')
-    if (!isTerbuka && !form.kategoriKod) return setErr('Kategori wajib')
+    if (!isTerbuka && (!form.kategoriKod || form.kategoriKod === 'TERBUKA')) return setErr('Kategori wajib')
+    if (isTerbuka && katTerbuka.length === 0) return setErr('Pilih sekurang-kurangnya satu umur')
     if (form.peringkatMode === 'separuh_akhir' && !form.parentAcaraId)
       return setErr('Pilih acara QF sebelum SF')
     if (form.peringkatMode === 'final_p' && !form.parentAcaraId)
@@ -842,7 +842,8 @@ function AddAcaraRow({ tarikhAcara, schoolId, kejId, kategoriList, acaraList, on
   async function handleSisip() {
     setErr('')
     if (!form.namaAcaraPendek.trim()) return setErr('Isi nama acara dahulu')
-    if (!form.kategoriKod)            return setErr('Pilih kategori dahulu')
+    if (!isTerbuka && !form.kategoriKod) return setErr('Pilih kategori dahulu')
+    if (isTerbuka && katTerbuka.length === 0) return setErr('Pilih sekurang-kurangnya satu umur')
 
     const target = sisipTarget
     const toRename = toRenameList // already sorted descending
@@ -957,11 +958,17 @@ function AddAcaraRow({ tarikhAcara, schoolId, kejId, kategoriList, acaraList, on
         </td>
         {/* Jantina */}
         <td className="px-1.5 py-1.5">
-          <select value={form.jantina} onChange={e => set('jantina', e.target.value)} className={ic + ' w-14'}>
-            <option value="L">L</option>
-            <option value="P">P</option>
-            <option value="Campuran">C</option>
-          </select>
+          {isTerbuka ? (
+            <span className="text-[9px] font-bold px-2 py-1 rounded-full bg-orange-100 text-orange-700">
+              {['C', 'Campuran'].includes(form.jantina) ? 'L+P' : form.jantina}
+            </span>
+          ) : (
+            <select value={form.jantina} onChange={e => set('jantina', e.target.value)} className={ic + ' w-14'}>
+              <option value="L">L</option>
+              <option value="P">P</option>
+              <option value="Campuran">C</option>
+            </select>
+          )}
         </td>
         {/* Jenis */}
         <td className="px-1.5 py-1.5">
@@ -1041,36 +1048,14 @@ function AddAcaraRow({ tarikhAcara, schoolId, kejId, kategoriList, acaraList, on
           </div>
         </td>
       </tr>
-      {/* Panel Acara Terbuka — TambahAcaraRow */}
-      <tr className="bg-orange-50/60 border-b border-orange-100">
-        <td colSpan={10} className="px-3 py-1.5">
-          <div className="flex items-start gap-3 flex-wrap">
-            <label className="flex items-center gap-1.5 cursor-pointer select-none mt-0.5">
-              <button type="button" onClick={() => setIsTerbuka(v => !v)}
-                className={`relative inline-flex h-4 w-8 shrink-0 rounded-full transition-colors ${isTerbuka ? 'bg-orange-500' : 'bg-gray-300'}`}>
-                <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform mt-[1px] ${isTerbuka ? 'translate-x-[18px]' : 'translate-x-[1px]'}`} />
-              </button>
-              <span className="text-[10px] font-bold text-orange-700">Acara Terbuka</span>
-            </label>
-            {isTerbuka && (
-              <div className="mt-1">
-                <p className="text-[9px] text-gray-400 mb-1">Kategori layak (klik untuk pilih/buang):</p>
-                <div className="flex flex-wrap gap-1">
-                  {kategoriList.map(k => {
-                    const dipilih = katTerbuka.includes(k.kod)
-                    return (
-                      <button key={k.kod} type="button"
-                        onClick={() => toggleKatTerbuka(k.kod)}
-                        className={`text-[9px] font-bold px-2 py-0.5 rounded-full border transition-all ${dipilih ? 'bg-orange-500 text-white border-orange-500' : 'bg-white text-gray-500 border-gray-300'}`}>
-                        {dipilih ? '✓ ' : ''}{k.kod}
-                      </button>
-                    )
-                  })}
-                </div>
-                {katTerbuka.length === 0 && <p className="text-[9px] text-red-500 mt-1">Pilih sekurang-kurangnya 1 kategori</p>}
-              </div>
-            )}
-          </div>
+      {/* Panel Acara Terbuka — TambahAcaraRow (jantina × umur → kategoriTerbuka) */}
+      <tr className="bg-orange-50/40 border-b border-orange-100">
+        <td colSpan={10} className="px-3 py-2">
+          <PanelTerbuka kategoriList={kategoriList} kategoriKod={form.kategoriKod}
+            isTerbuka={isTerbuka} setIsTerbuka={setIsTerbuka}
+            jantina={form.jantina} setJantina={j => set('jantina', j)}
+            katTerbuka={katTerbuka} setKatTerbuka={setKatTerbuka}
+            kuota={kuota} setKuota={setKuota} isKumpulan={!form.isIndividu} />
         </td>
       </tr>
       {/* Panel auto-create acara seterusnya — untuk Saringan, QF, SF */}
@@ -3062,6 +3047,7 @@ const JENIS_SLOT = [
   { key: 'perasmian',         label: '🎖 Perasmian Pembukaan', warna: 'bg-yellow-50 border-yellow-200 text-yellow-800' },
   { key: 'perasmian_penutup', label: '🏁 Perasmian Penutup',  warna: 'bg-yellow-50 border-yellow-200 text-yellow-800' },
   { key: 'rehearsal',         label: '🎬 Rehearsal',           warna: 'bg-purple-50 border-purple-200 text-purple-700' },
+  { key: 'latihan',           label: '🎯 Latihan',             warna: 'bg-purple-50 border-purple-200 text-purple-700' },
   { key: 'hadiah',            label: '🏆 Majlis Hadiah',       warna: 'bg-amber-50 border-amber-200 text-amber-700' },
   { key: 'rehat',             label: '☕ Rehat',               warna: 'bg-orange-50 border-orange-200 text-orange-700' },
   { key: 'solat',             label: '🕌 Solat',               warna: 'bg-green-50 border-green-200 text-green-700' },
@@ -3173,7 +3159,7 @@ function SlotKhas({ schoolId, kejId, tarikhHari }) {
       ) : (
         <div className="space-y-2">
           {slots.map(s => {
-            const jObj = JENIS_SLOT.find(j => j.key === s.jenis) || JENIS_SLOT[3]
+            const jObj = JENIS_SLOT.find(j => j.key === s.jenis) || JENIS_SLOT.find(j => j.key === 'lain')
             return (
               <div key={s.id} className={`flex items-center gap-3 px-4 py-3 rounded-xl border ${jObj.warna}`}>
                 <span className="font-mono font-bold text-sm shrink-0">{s.masa || '—'}</span>
