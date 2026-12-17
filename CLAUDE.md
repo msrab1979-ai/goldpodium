@@ -95,6 +95,17 @@ Mockup: artifact "Mockup acara Terbuka" (Pilihan B v4 + Tab Jadual) — user pil
   tidak dinombor), hari disusun ikut tarikh (`susunHariIkutTarikh`), `rancangNombor` langkau hari
   tanpa acara (Hari 1 kekal 1xx). Label `latihan` ditambah di SchoolLanding/Home/SlotKhas.
 - Ujian: test-pembina-acara 37 · test-jadual 19 · terbukaUtils 21 (skrip scratchpad).
+- **Deployed** (e2a4c73 · 36c184c suis Individu/Kumpulan · 829a1fe bar simpan melekat +
+  `ModalBelumSimpan`/`useBelumSimpan` — jaga menu sidebar, tukar tab, log keluar, beforeunload).
+
+## Ubah melalui Matriks — CRUD selepas Pembina (2026-12-17)
+- Butang "Ubah melalui Matriks" di Urus Acara → `UbahMatriks.jsx`. `matriksUbahUtils.bacaMatriks`
+  baca semula acara (nama = baris; slot `${kunci}|${j}` / `T|${j}` + rantaian anak); data pelik =
+  `kompleks` (baca sahaja). `rancangUbahMatriks` → cipta/padam/kemas HANYA sel yang diubah.
+- Kunci: acara ada pendaftaran/heat (`bacaAcaraBerkunci`) — umur tak boleh dibuang, baris tak
+  boleh dipadam; `simpanUbahMatriks` semak SEMULA sebelum tulis. Nombor sedia ada kekal; baharu
+  dari `noSeterusnya`. Cara/Jantina/Corak acara sedia ada diubah melalui edit baris sahaja.
+- Ujian: test-matriks-ubah 22/22.
 
 ## Stack
 - React + Vite + TailwindCSS

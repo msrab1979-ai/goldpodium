@@ -111,3 +111,39 @@ export async function simpanJadual({ schoolId, kejId, items, masaMap, peta, slot
     ...slotPadam.map(id => b => b.delete(doc(db, `${base}/jadualKhas`, id))),
   ])
 }
+
+// Id acara yang ada pendaftaran atau heat — dikunci dalam "Ubah melalui Matriks"
+export async function bacaAcaraBerkunci({ schoolId, kejId }) {
+  const base = `tenants/${schoolId}/kejohanan/${kejId}`
+  const [pend, heat] = await Promise.all([
+    getDocs(collection(db, `${base}/pendaftaran`)),
+    getDocs(collection(db, `${base}/heat`)),
+  ])
+  const ids = new Set()
+  pend.docs.forEach(d => (d.data().acaraIds || []).forEach(x => ids.add(String(x))))
+  heat.docs.forEach(d => { const h = d.data(); [h.aceraId, h.acaraId].filter(Boolean).forEach(x => ids.add(String(x))) })
+  return ids
+}
+
+/**
+ * Simpan "Ubah melalui Matriks": cipta acara baharu, padam rantaian dibuang, kemas had/umur Terbuka.
+ * Semak semula SEBELUM tulis: tiada pendaftaran/heat pada acara dipadam, id baharu belum wujud.
+ */
+export async function simpanUbahMatriks({ schoolId, kejId, cipta = [], padam = [], kemas = [] }) {
+  const base = `tenants/${schoolId}/kejohanan/${kejId}`
+  const [berkunci, acaraSnap] = await Promise.all([
+    bacaAcaraBerkunci({ schoolId, kejId }),
+    getDocs(collection(db, `${base}/acara`)),
+  ])
+  const kekunci = padam.filter(id => berkunci.has(String(id)))
+  if (kekunci.length) throw new Error(`Acara ${kekunci.join(', ')} baru sahaja ada pendaftaran / heat — tidak dipadam. Muat semula halaman.`)
+  const wujud = new Set(acaraSnap.docs.map(d => d.id))
+  const bertindih = cipta.filter(d => wujud.has(d.id)).map(d => d.id)
+  if (bertindih.length) throw new Error(`Nombor ${bertindih.join(', ')} sudah digunakan (mungkin tab lain). Muat semula halaman.`)
+
+  await tulisBerperingkat([
+    ...cipta.map(d => b => b.set(doc(db, `${base}/acara`, d.id), { ...d.data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })),
+    ...kemas.filter(k => wujud.has(k.id)).map(k => b => b.update(doc(db, `${base}/acara`, k.id), { ...k.data, updatedAt: serverTimestamp() })),
+    ...padam.filter(id => wujud.has(id)).map(id => b => b.delete(doc(db, `${base}/acara`, id))),
+  ])
+}

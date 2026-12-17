@@ -35,6 +35,7 @@ import {
 } from '../../utils/pembinaAcaraUtils'
 import { bacaModTenant, MOD_RUMAH } from '../../utils/modTenant'
 import PembinaAcara from './PembinaAcara'
+import UbahMatriks from './UbahMatriks'
 import PanelTerbuka from './PanelTerbuka'
 import { kumpulanKategori, kelasTerbuka, kuotaUntukSimpan } from '../../utils/terbukaUtils'
 import SusunJadual from './SusunJadual'
@@ -3317,6 +3318,8 @@ export default function AcaraSetup() {
   // Pembina Acara — muncul bila acara kosong (selepas muat pertama selesai)
   const [acaraDimuat, setAcaraDimuat]     = useState(false)
   const [manualAcara, setManualAcara]     = useState(false)
+  const [ubahMatriks, setUbahMatriks]     = useState(false)  // Ubah melalui Matriks (CRUD selepas Pembina)
+  const [hasilMatriks, setHasilMatriks]   = useState(null)
   const [baruCipta, setBaruCipta]         = useState(0)
   const [modRumah, setModRumah]           = useState(false)
   useEffect(() => { bacaModTenant(schoolId).then(m => setModRumah(m === MOD_RUMAH)) }, [schoolId])
@@ -3647,10 +3650,36 @@ export default function AcaraSetup() {
         </div>
       )}
 
-      {selectedKej && activeTab === 'setup' && !tunjukPembina && (
+      {selectedKej && activeTab === 'setup' && !tunjukPembina && ubahMatriks && (
+        <UbahMatriks schoolId={schoolId} kejId={kejId} kategoriList={kategoriList} acaraList={acaraList}
+          kejDefaultLorong={kejDefaultLorong} modRumah={modRumah}
+          onBatal={() => setUbahMatriks(false)}
+          onSiap={h => { setHasilMatriks(h); setUbahMatriks(false); fetchAcara() }} />
+      )}
+
+      {selectedKej && activeTab === 'setup' && !tunjukPembina && !ubahMatriks && hasilMatriks && (
+        <div className="bg-green-50 border border-green-200 rounded-xl px-5 py-3 flex flex-wrap items-center gap-3 text-sm text-green-900">
+          <b>Matriks disimpan:</b> +{hasilMatriks.cipta} baharu · −{hasilMatriks.padam} dipadam · {hasilMatriks.kemas} diubah.
+          {hasilMatriks.cipta > 0 && (
+            <button onClick={() => tukarTab('jadual')} className="ml-auto px-4 py-2 bg-[#003399] text-white text-sm font-bold rounded-lg">Susun di Jadual →</button>
+          )}
+          <button onClick={() => setHasilMatriks(null)} aria-label="Tutup" className="px-2 text-green-800 font-bold">✕</button>
+        </div>
+      )}
+
+      {selectedKej && activeTab === 'setup' && !tunjukPembina && !ubahMatriks && (
         <>
-          {/* Padam Semua Acara */}
-          <div className="flex justify-end mb-2">
+          {/* Ubah melalui Matriks + Padam Semua Acara */}
+          <div className="flex flex-wrap justify-end gap-2 mb-2">
+            {kategoriList.length > 0 && acaraList.length > 0 && (
+              <button onClick={() => { setHasilMatriks(null); setUbahMatriks(true) }}
+                className="flex items-center gap-2 px-4 py-2 bg-[#003399] text-white text-xs font-bold rounded-lg hover:bg-[#002277] transition-colors shadow-sm">
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 5h16M4 12h16M4 19h16M9 5v14M15 5v14" />
+                </svg>
+                Ubah melalui Matriks
+              </button>
+            )}
             <button onClick={() => setPamadSemua(true)}
               className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white text-xs font-bold rounded-lg hover:bg-red-700 transition-colors shadow-sm">
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
