@@ -5,6 +5,8 @@ import { viewSchool } from '../hooks/useSchoolId'
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import { bacaModTenant, istilah, MOD_RUMAH } from '../utils/modTenant'
+import { mesejBelumSimpan, kosongkanBelumSimpan } from '../utils/belumSimpan'
+import ModalBelumSimpan from './ModalBelumSimpan'
 
 const NAV = [
   {
@@ -126,6 +128,14 @@ export default function AdminLayout({ children }) {
     } catch { navigate('/admin/kejohanan-setup') }
   }
 
+  // Ada perubahan belum disimpan (Pembina Acara / Jadual) → tanya dulu sebelum beralih
+  const [tungguNav, setTungguNav] = useState(null)
+  function jaga(fn) {
+    const mesej = mesejBelumSimpan()
+    if (mesej) setTungguNav({ mesej, fn })
+    else fn()
+  }
+
   function handleNav(path) {
     if (path === '/admin/jadual')     { navKejohanan('acara');     return }
     if (path === '/admin/kategori')   { navKejohanan('kategori');  return }
@@ -165,7 +175,7 @@ export default function AdminLayout({ children }) {
               {group.items.map(item => (
                 <button
                   key={item.path}
-                  onClick={() => { handleNav(item.path); setMobileOpen(false) }}
+                  onClick={() => { jaga(() => handleNav(item.path)); setMobileOpen(false) }}
                   className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-all text-left ${
                     isActive(item.path)
                       ? 'bg-white/15 text-white'
@@ -185,7 +195,7 @@ export default function AdminLayout({ children }) {
       <div className="px-3 py-4 border-t border-white/10 space-y-1">
         {isSuperadmin && (
           <button
-            onClick={() => { sessionStorage.removeItem('gp_view_school'); navigate('/superadmin') }}
+            onClick={() => jaga(() => { sessionStorage.removeItem('gp_view_school'); navigate('/superadmin') })}
             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-amber-300 hover:bg-white/8 transition-all text-left"
           >
             <span className="text-base">⚡</span>
@@ -193,7 +203,7 @@ export default function AdminLayout({ children }) {
           </button>
         )}
         <button
-          onClick={handleLogout}
+          onClick={() => jaga(handleLogout)}
           className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-white/50 hover:bg-white/8 hover:text-white transition-all text-left"
         >
           <span className="text-base">🚪</span>
@@ -234,7 +244,7 @@ export default function AdminLayout({ children }) {
             </button>
             <p className="text-sm font-bold">{namaSekolah}</p>
           </div>
-          <button onClick={handleLogout} className="text-white/60 hover:text-white text-xs">
+          <button onClick={() => jaga(handleLogout)} className="text-white/60 hover:text-white text-xs">
             Log Keluar
           </button>
         </header>
@@ -243,7 +253,7 @@ export default function AdminLayout({ children }) {
         {isSuperadmin && (
           <div className="bg-amber-400 text-amber-900 px-4 py-2 flex items-center justify-between text-xs font-bold">
             <span>⚡ Mode Superadmin — {viewNamaSekolah || 'Sekolah'}</span>
-            <button onClick={() => { sessionStorage.removeItem('gp_view_school'); navigate('/superadmin') }}
+            <button onClick={() => jaga(() => { sessionStorage.removeItem('gp_view_school'); navigate('/superadmin') })}
               className="underline hover:no-underline">
               ← Balik ke Panel Superadmin
             </button>
@@ -255,6 +265,10 @@ export default function AdminLayout({ children }) {
           {children}
         </main>
       </div>
+      {tungguNav && (
+        <ModalBelumSimpan mesej={tungguNav.mesej} onBatal={() => setTungguNav(null)}
+          onTerus={() => { const fn = tungguNav.fn; kosongkanBelumSimpan(); setTungguNav(null); fn() }} />
+      )}
     </div>
   )
 }

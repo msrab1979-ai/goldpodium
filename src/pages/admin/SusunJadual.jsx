@@ -21,6 +21,7 @@ import {
   labelHari, susunHariIkutTarikh,
 } from '../../utils/jadualUtils'
 import { simpanJadual } from '../../utils/acaraSimpan'
+import { useBelumSimpan } from '../../hooks/useBelumSimpan'
 
 // Slot bukan acara — warna + label sama di senarai jadual dan butang tambah
 const SLOT_PANTAS = [
@@ -67,6 +68,11 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
   const [saving, setSaving]   = useState(false)
   const [err, setErr]         = useState('')
   const [siap, setSiap]       = useState(false)
+  const [diubah, setDiubah]   = useState(false)  // ada perubahan sejak simpan terakhir
+  const tandaUbah = () => { setSiap(false); setDiubah(true) }
+
+  useBelumSimpan('susunJadual', diubah && !saving,
+    'Jadual ada perubahan yang belum disimpan. Tekan "Simpan Jadual" dahulu — jika keluar sekarang, perubahan masa, slot dan hari akan hilang.')
 
   useEffect(() => {
     let batal = false
@@ -115,7 +121,7 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
     const j = idx + arah
     if (j < 0 || j >= items.length || items[j].hari !== items[idx].hari) return
     setItems(x => { const n = [...x]; [n[idx], n[j]] = [n[j], n[idx]]; return n })
-    setSiap(false)
+    tandaUbah()
   }
   function tukarHari(idx, h) {
     setItems(x => {
@@ -126,7 +132,7 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
       n.splice(akhir >= 0 ? akhir + 1 : n.filter(i => i.hari < h).length, 0, it)
       return n
     })
-    setSiap(false)
+    tandaUbah()
   }
   function tambahSlot(h, s) {
     setItems(x => {
@@ -136,24 +142,24 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
       n.splice(pos, 0, { jenis: 'slot', id: `baru${++slotSeq}`, hari: h, perkara: s.perkara, slotJenis: s.jenis, minit: s.minit })
       return n
     })
-    setSiap(false)
+    tandaUbah()
   }
-  function ubahItem(id, patch) { setItems(x => x.map(i => i.id === id ? { ...i, ...patch } : i)); setSiap(false) }
+  function ubahItem(id, patch) { setItems(x => x.map(i => i.id === id ? { ...i, ...patch } : i)); tandaUbah() }
   function padamSlot(id) {
     if (!id.startsWith('baru')) setSlotPadam(p => [...p, id])
     setItems(x => x.filter(i => i.id !== id))
-    setSiap(false)
+    tandaUbah()
   }
   // Tukar tarikh → hari disusun semula ikut tarikh (hari rehearsal naik ke atas sendiri)
   function tukarTarikh(h, v) {
     const r = susunHariIkutTarikh(hariList.map((x, i) => i === h ? v : x), mulaHari, items)
-    setHariList(r.hariList); setMulaHari(r.mulaHari); setItems(r.items); setSiap(false)
+    setHariList(r.hariList); setMulaHari(r.mulaHari); setItems(r.items); tandaUbah()
   }
   function tambahHari(tanpaAcara) {
     const ada = hariList.filter(Boolean).sort()
     const t = tanpaAcara ? tambahTarikh(ada[0], -1) : tambahTarikh(ada[ada.length - 1], 1)
     const r = susunHariIkutTarikh([...hariList, t], [...mulaHari, mulaHari[mulaHari.length - 1] || '08:00'], items)
-    setHariList(r.hariList); setMulaHari(r.mulaHari); setItems(r.items); setSiap(false)
+    setHariList(r.hariList); setMulaHari(r.mulaHari); setItems(r.items); tandaUbah()
   }
   function buangHari(h) {
     if (items.some(i => i.hari === h && i.jenis === 'acara')) return setErr(`Pindahkan semua acara ${namaHari(h)} dahulu.`)
@@ -162,13 +168,13 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
     setHariList(l => l.filter((_, i) => i !== h))
     setMulaHari(l => l.filter((_, i) => i !== h))
     setItems(x => x.filter(i => i.hari !== h).map(i => i.hari > h ? { ...i, hari: i.hari - 1 } : i))
-    setSiap(false)
+    tandaUbah()
   }
   // Minit lalai — terpakai kepada SEMUA acara (boleh ubah satu-satu selepas itu)
   function tetapSemuaMinit(m) {
     setSelang(m)
     setItems(x => x.map(i => i.jenis === 'acara' ? { ...i, minit: m } : i))
-    setSiap(false)
+    tandaUbah()
   }
 
   async function simpan() {
@@ -181,6 +187,7 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
       await simpanJadual({ schoolId, kejId, items, masaMap, peta: nomborBaru, slotPadam })
       setSlotPadam([])
       setSiap(true)
+      setDiubah(false)
       onSaved()
     } catch (e) {
       setErr('Ralat: ' + e.message)
@@ -208,7 +215,7 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
           </select>
         </label>
         <label className="flex items-center gap-2 text-sm text-gray-700 min-h-[44px] ml-auto">
-          <input type="checkbox" checked={ikutSusunan} disabled={kunci.nombor} onChange={e => { setIkutSusunan(e.target.checked); setSiap(false) }}
+          <input type="checkbox" checked={ikutSusunan} disabled={kunci.nombor} onChange={e => { setIkutSusunan(e.target.checked); tandaUbah() }}
             className="w-5 h-5 accent-[#003399]" />
           Nombor acara ikut susunan
         </label>
@@ -250,7 +257,7 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
                 className="h-10 border border-gray-300 rounded-lg px-2 text-sm bg-white" />
               <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700">Mula
                 <input type="time" value={mulaHari[h] || '08:00'} aria-label={`Masa mula ${namaHari(h)}`}
-                  onChange={e => { const v = e.target.value; setMulaHari(l => l.map((x, i) => i === h ? v : x)); setSiap(false) }}
+                  onChange={e => { const v = e.target.value; setMulaHari(l => l.map((x, i) => i === h ? v : x)); tandaUbah() }}
                   className="h-10 border border-gray-300 rounded-lg px-2 text-sm bg-white" />
               </label>
               <span className="text-sm text-gray-600 flex-1">
@@ -341,15 +348,19 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
         <b>Satu jadual, terus muncul di:</b> Start List · Halaman Awam · Pencatat · Cetak Keputusan · Buku Kejohanan
       </section>
 
-      {err && <p className="text-sm text-red-700">{err}</p>}
-      {siap && <p className="text-sm font-bold text-green-700">Jadual disimpan.</p>}
-
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="flex-1 text-sm text-gray-700">
-          <b className="text-[#003399]">{bilHariAcara} hari pertandingan</b> · {bilAcara} acara · {bilSlot} slot bukan acara
-        </p>
+      {/* Bar simpan melekat — sentiasa nampak; amber bila ada perubahan belum disimpan */}
+      <div className={`sticky bottom-0 z-20 rounded-2xl border-2 shadow-lg px-4 py-3 flex flex-wrap items-center gap-3 ${
+        diubah ? 'bg-amber-50 border-amber-400' : 'bg-white border-[#003399]'}`}>
+        <div className="flex-1 min-w-[220px] text-sm text-gray-800">
+          {diubah
+            ? <p><b className="text-amber-800">Ada perubahan belum disimpan.</b> Tekan Simpan Jadual bila selesai.</p>
+            : siap
+              ? <p className="font-bold text-green-700">✓ Jadual disimpan.</p>
+              : <p><b className="text-[#003399]">{bilHariAcara} hari pertandingan</b> · {bilAcara} acara · {bilSlot} slot bukan acara</p>}
+          {err && <p className="text-red-700 mt-0.5">{err}</p>}
+        </div>
         <button onClick={simpan} disabled={saving}
-          className="min-h-[56px] px-8 bg-[#003399] hover:bg-[#002277] disabled:opacity-50 text-white text-base font-bold rounded-xl">
+          className="min-h-[52px] px-8 bg-[#003399] hover:bg-[#002277] disabled:opacity-50 text-white text-base font-bold rounded-xl">
           {saving ? 'Menyimpan…' : 'Simpan Jadual'}
         </button>
       </div>

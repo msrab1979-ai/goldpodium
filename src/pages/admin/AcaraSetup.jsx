@@ -38,6 +38,8 @@ import PembinaAcara from './PembinaAcara'
 import PanelTerbuka from './PanelTerbuka'
 import { kumpulanKategori, kelasTerbuka, kuotaUntukSimpan } from '../../utils/terbukaUtils'
 import SusunJadual from './SusunJadual'
+import ModalBelumSimpan from '../../components/ModalBelumSimpan'
+import { mesejBelumSimpan, kosongkanBelumSimpan } from '../../utils/belumSimpan'
 
 // ─── Gold Podium helpers ──────────────────────────────────────────────────────
 
@@ -3302,6 +3304,14 @@ export default function AcaraSetup() {
 
   // Tab utama
   const [activeTab, setActiveTab]         = useState('setup') // 'setup' | 'semak'
+  // Tukar tab — tanya dulu kalau Pembina Acara / Jadual ada perubahan belum disimpan
+  const [tungguTab, setTungguTab] = useState(null)
+  function tukarTab(key) {
+    if (key === activeTab) return
+    const mesej = mesejBelumSimpan()
+    if (mesej) setTungguTab({ mesej, key })
+    else setActiveTab(key)
+  }
 
   // Inline add row per hari
   // Pembina Acara — muncul bila acara kosong (selepas muat pertama selesai)
@@ -3539,7 +3549,7 @@ export default function AcaraSetup() {
             { key: 'slot',  label: 'Slot Khas' },
             { key: 'lorong', label: 'Setup Lorong dan Heat' },
           ].map(t => (
-            <button key={t.key} onClick={() => setActiveTab(t.key)}
+            <button key={t.key} onClick={() => tukarTab(t.key)}
               className={`px-5 py-2.5 font-semibold transition-colors border-r border-gray-200 last:border-r-0 ${
                 activeTab === t.key ? 'bg-[#003399] text-white' : 'text-gray-500 hover:bg-gray-50'
               }`}>
@@ -3547,6 +3557,11 @@ export default function AcaraSetup() {
             </button>
           ))}
         </div>
+      )}
+
+      {tungguTab && (
+        <ModalBelumSimpan mesej={tungguTab.mesej} onBatal={() => setTungguTab(null)}
+          onTerus={() => { kosongkanBelumSimpan(); setActiveTab(tungguTab.key); setTungguTab(null) }} />
       )}
 
       {/* Tab: Semak Acara */}

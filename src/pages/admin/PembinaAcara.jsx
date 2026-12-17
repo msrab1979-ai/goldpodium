@@ -16,6 +16,8 @@ import { useState, useEffect, useMemo } from 'react'
 import { doc, getDoc } from 'firebase/firestore'
 import { db } from '../../firebase/config'
 import { ciptaAcaraPembina } from '../../utils/acaraSimpan'
+import { useBelumSimpan } from '../../hooks/useBelumSimpan'
+import ModalBelumSimpan from '../../components/ModalBelumSimpan'
 import {
   TEMPLAT_LALAI, CORAK, kumpulanKategori, templatUntuk, binaDocAcara, jenisDariNama,
 } from '../../utils/pembinaAcaraUtils'
@@ -103,6 +105,8 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
   const [lihat, setLihat] = useState(false)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
+  const [diubah, setDiubah] = useState(false)  // admin sudah ubah matriks — amaran jika keluar sebelum cipta
+  const [tanyaManual, setTanyaManual] = useState(false)
 
   // Isi baris dari templat (simpanan tenant → lalai)
   function isiTemplat(key, simpan) {
@@ -118,8 +122,8 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
       .then(data => { setTemplatSimpan(data); isiTemplat(templatKey, data) })
   }, [schoolId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setHadMuridF = (k, v) => setHadMurid(h => ({ ...h, [k]: v === '' ? '' : Math.max(0, Number(v) || 0) }))
-  const ubahBaris = (id, patch) => setBaris(bs => bs.map(b => b.id === id ? { ...b, ...patch } : b))
+  const setHadMuridF = (k, v) => { setDiubah(true); setHadMurid(h => ({ ...h, [k]: v === '' ? '' : Math.max(0, Number(v) || 0) })) }
+  const ubahBaris = (id, patch) => { setDiubah(true); setBaris(bs => bs.map(b => b.id === id ? { ...b, ...patch } : b)) }
   // Nama baharu → teka semula Individu/Kumpulan, kecuali admin sudah pilih sendiri
   // Tukar jenis → had & komposisi lalai ikut jenis baharu (orang ↔ pasukan)
   const patchJenis = kumpulan => ({ kumpulan, had: kumpulan ? lalai.pasukan : lalai.had, kL: kumpulan ? 2 : 1, kP: kumpulan ? 2 : 1 })
@@ -140,6 +144,7 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
     if (!n) return
     setBaris(bs => [...bs, barisBaru(n, semuaKunci)])
     setNamaBaru('')
+    setDiubah(true)
   }
 
   const hadGlobal = { atlet: lalai.had, pasukan: lalai.pasukan, saiz: Number(lalai.saiz) || 4, simpanan: Number(lalai.simpanan) || 0 }
@@ -147,6 +152,9 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
   const bilUtama = docs.filter(d => !d.data.parentAcaraId).length
   const bilAuto = docs.length - bilUtama
   const bilTerbuka = docs.filter(d => !d.data.parentAcaraId && d.data.isTerbuka).length
+
+  useBelumSimpan('pembinaAcara', diubah && !saving,
+    `Senarai ${docs.length} acara belum dicipta. Tekan "Simpan & cipta" dahulu — jika keluar sekarang, semua tetapan dalam matriks akan hilang.`)
 
   async function handleCipta() {
     if (docs.length === 0) return setErr('Tanda sekurang-kurangnya satu umur.')
@@ -160,6 +168,7 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
           hadAcaraBeregu: Number(hadMurid.kumpulan) || 0,
         },
       })
+      setDiubah(false)
       onSiap(docs.length)
     } catch (e) {
       setErr('Ralat: ' + e.message)
@@ -202,8 +211,8 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-extrabold text-gray-900">Acara apa untuk setiap {modRumah ? 'tahun' : 'kategori'}?</h2>
           <div className="flex gap-1.5">
-            <Pil on={templatKey === 'SR'} onClick={() => isiTemplat('SR', templatSimpan)}>Sekolah Rendah</Pil>
-            <Pil on={templatKey === 'SM'} onClick={() => isiTemplat('SM', templatSimpan)}>Sekolah Menengah</Pil>
+            <Pil on={templatKey === 'SR'} onClick={() => { setDiubah(true); isiTemplat('SR', templatSimpan) }}>Sekolah Rendah</Pil>
+            <Pil on={templatKey === 'SM'} onClick={() => { setDiubah(true); isiTemplat('SM', templatSimpan) }}>Sekolah Menengah</Pil>
           </div>
         </div>
         <p className="text-sm text-gray-600 -mt-2">
@@ -317,7 +326,7 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
                       </select>
                     </td>
                     <td className={`pt-2 rounded-tr-xl ${terbuka ? 'pr-2' : ''}`}>
-                      <button type="button" onClick={() => setBaris(bs => bs.filter(x => x.id !== b.id))} aria-label={`Padam ${b.nama}`}
+                      <button type="button" onClick={() => { setDiubah(true); setBaris(bs => bs.filter(x => x.id !== b.id)) }} aria-label={`Padam ${b.nama}`}
                         className="w-11 h-11 rounded-lg border border-gray-200 bg-white text-red-700 hover:bg-red-50 inline-flex items-center justify-center">
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
                       </button>
@@ -389,7 +398,7 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
             </button>
             <button onClick={handleCipta} disabled={saving || docs.length === 0}
               className="min-h-[52px] px-7 bg-[#003399] hover:bg-[#002277] disabled:opacity-50 text-white text-base font-bold rounded-xl">
-              {saving ? 'Mencipta…' : `Cipta ${docs.length} acara`}
+              {saving ? 'Menyimpan…' : `Simpan & cipta ${docs.length} acara`}
             </button>
           </div>
           {lihat && docs.length > 0 && (
@@ -409,11 +418,30 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
         <p className="text-xs text-gray-500">Senarai nama acara ini diingat untuk kejohanan akan datang. Nombor acara disusun semula ikut hari di tab Jadual.</p>
       </section>
 
+      {/* Bar simpan melekat — sentiasa nampak semasa skrol matriks */}
+      <div className={`sticky bottom-0 z-20 rounded-2xl border-2 shadow-lg px-4 py-3 flex flex-wrap items-center gap-3 ${
+        diubah ? 'bg-amber-50 border-amber-400' : 'bg-white border-[#003399]'}`}>
+        <p className="flex-1 min-w-[220px] text-sm text-gray-800">
+          {diubah
+            ? <><b className="text-amber-800">Belum disimpan.</b> Tekan butang ini bila selesai — {docs.length} acara akan dimasukkan ke Acara &amp; Jadual.</>
+            : <><b className="text-[#003399]">{docs.length} acara</b> sedia dicipta. Ubah matriks jika perlu, kemudian tekan simpan.</>}
+        </p>
+        {err && <p className="w-full text-sm text-red-700 order-last">{err}</p>}
+        <button onClick={handleCipta} disabled={saving || docs.length === 0}
+          className="min-h-[48px] px-6 bg-[#003399] hover:bg-[#002277] disabled:opacity-50 text-white text-base font-bold rounded-xl">
+          {saving ? 'Menyimpan…' : `Simpan & cipta ${docs.length} acara`}
+        </button>
+      </div>
+
       <div className="text-center">
-        <button type="button" onClick={onManual} className="min-h-[44px] text-sm text-gray-500 underline hover:text-[#003399]">
+        <button type="button" onClick={() => (diubah ? setTanyaManual(true) : onManual())} className="min-h-[44px] text-sm text-gray-500 underline hover:text-[#003399]">
           Bina sendiri satu-satu (mahir)
         </button>
       </div>
+      {tanyaManual && (
+        <ModalBelumSimpan mesej="Matriks acara belum dicipta. Jika beralih ke bina satu-satu, semua tetapan dalam matriks akan hilang."
+          onBatal={() => setTanyaManual(false)} onTerus={() => { setDiubah(false); setTanyaManual(false); onManual() }} />
+      )}
     </div>
   )
 }
