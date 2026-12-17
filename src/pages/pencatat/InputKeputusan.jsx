@@ -19,7 +19,7 @@ import {
   collection, getDocs, getDoc, doc, updateDoc, setDoc, deleteDoc,
   query, where, orderBy, serverTimestamp, onSnapshot, runTransaction,
 } from 'firebase/firestore'
-import { selectFinalists, getFinalistSetup, serpentineSeed, bandingFinalis, infoWildcardTanpaMasa } from '../../utils/finalistUtils'
+import { selectFinalists, getFinalistSetup, serpentineSeed, bandingFinalis, infoWildcardTanpaMasa, bilHeatSaringan, denganBilHeatSF } from '../../utils/finalistUtils'
 import { assignLorongFinal, detectJenisLorong, WA_LORONG_KUMPULAN_DEFAULT, deserializeKumpulan, resolveIsLompatTinggi, buatStartListPDFUnified } from '../../utils/startListPdfUtils'
 import { runPostRasmi, rollbackPostRasmi, adaKeputusan, bandingTanpaMasa } from '../../utils/postRasmiUtils'
 import { db } from '../../firebase/config'
@@ -1115,8 +1115,8 @@ function InputRelay({ acara, heat, keputusan, onChange, sekolahMap = {}, bibPref
 
 // ─── Jana Final Panel ─────────────────────────────────────────────────────────
 
-function JanaFinalPanel({ finalists, acara, onJana, loading, finalDijanaKe, finalSetup, fasaJana, sekolahMap = {}, bibPrefixMap = {}, lorongKumpulan = null, kapasiti = null, wildcardDilangkau = false }) {
-  const { bestHeat, bestTime } = getFinalistSetup(acara || {}, finalSetup, fasaJana)
+function JanaFinalPanel({ finalists, acara, onJana, loading, finalDijanaKe, finalSetup, fasaJana, sekolahMap = {}, bibPrefixMap = {}, lorongKumpulan = null, kapasiti = null, wildcardDilangkau = false, nHeat = 0 }) {
+  const { bestHeat, bestTime } = getFinalistSetup(acara || {}, finalSetup, fasaJana, nHeat)
   const isPadang = ['padang_lompat', 'padang_balin'].includes(acara?.jenisAcara)
   const isRelay  = acara?.jenisAcara === 'relay'
   const isLorongAcara = ['lorong', 'relay'].includes(acara?.jenisAcara)
@@ -1977,12 +1977,16 @@ export default function PencatatInputKeputusan() {
 
   const fasaJana = selectedAcara?.peringkat === 'saringan_qf' ? 'sukuKeSeparuh' : 'toFinal'
 
+  // Bil heat SF: pilihan per acara (Tetapan Final) > waConfig (bilHeatSF) > 2
+  const bilHeatSFKini = Number(finalSetup?.bilHeatSFByAcara?.[String(selectedAcara?.noAcara || selectedAcara?.aceraId || selectedAcara?.id)]) || bilHeatSF
+  const finalSetupKini = denganBilHeatSF(finalSetup, selectedAcara, bilHeatSFKini)
+
   const allHeatsDone = heats.length > 0 && heats.every(h => ['rasmi', 'diterima'].includes(h.statusKeputusan))
 
   const finalists = useMemo(() => {
     if (!isSaringanAcara || !allHeatsDone || !selectedAcara) return []
-    return selectFinalists(heats, selectedAcara, finalSetup, fasaJana)
-  }, [isSaringanAcara, allHeatsDone, heats, selectedAcara, finalSetup, fasaJana])
+    return selectFinalists(heats, selectedAcara, finalSetupKini, fasaJana)
+  }, [isSaringanAcara, allHeatsDone, heats, selectedAcara, finalSetupKini, fasaJana])
 
   // Kapasiti peringkat seterusnya (untuk amaran panel) — lorong acara anak,
   // sama seperti handleJanaFinal; QF→SF = bil heat SF × lorong
@@ -1991,7 +1995,7 @@ export default function PencatatInputKeputusan() {
     const ids = [String(selectedAcara.noAcara || selectedAcara.aceraId || selectedAcara.id), String(selectedAcara.aceraId || selectedAcara.id)]
     const nextAcara = acaraList.find(a => ids.includes(String(a.parentAcaraId)))
     const bilLorong = Number(nextAcara?.bilanganLorong || selectedAcara.bilanganLorong) || 8
-    return fasaJana === 'sukuKeSeparuh' ? bilHeatSF * bilLorong : bilLorong
+    return fasaJana === 'sukuKeSeparuh' ? bilHeatSFKini * bilLorong : bilLorong
   })()
 
   async function handleJanaFinal(finalistList, isManual = false) {
@@ -2022,7 +2026,7 @@ export default function PencatatInputKeputusan() {
       if (fasaJana === 'sukuKeSeparuh') {
         // ── QF → SF: serpentine seeding ke bilHeatSF heat ────────────────────
         const finalisByRank = [...finalistList].sort((a, b) => bandingFinalis(a, b, isPadang))
-        const heatGroups = serpentineSeed(finalisByRank, bilHeatSF)
+        const heatGroups = serpentineSeed(finalisByRank, bilHeatSFKini)
 
         await Promise.all(heatGroups.map(async (kumpulan, idx) => {
           const noHeat  = idx + 1
@@ -2067,7 +2071,7 @@ export default function PencatatInputKeputusan() {
       ))
 
       setHeats(prev => prev.map(h => ({ ...h, finalDijanaKe: nextAcara.noAcara || nextAcaraId })))
-      const label = fasaHeat === 'final' ? 'Final' : fasaHeat === 'separuh_akhir' ? `${bilHeatSF} Heat Separuh Akhir` : 'Acara seterusnya'
+      const label = fasaHeat === 'final' ? 'Final' : fasaHeat === 'separuh_akhir' ? `${bilHeatSFKini} Heat Separuh Akhir` : 'Acara seterusnya'
       showToast(`${label} berjaya dijana! (${finalistList.length} finalis)`, 'ok')
     } catch (e) {
       showToast('Ralat jana: ' + e.message, 'err', 5000)
@@ -2159,7 +2163,7 @@ export default function PencatatInputKeputusan() {
       const cetakQMap = new Map()
       if (isSaringanHeat && selectedAcara) {
         const _fasaParam = selectedAcara?.peringkat === 'saringan_qf' ? 'sukuKeSeparuh' : 'toFinal'
-        const raw = selectFinalists(heats, selectedAcara, finalSetup, _fasaParam)
+        const raw = selectFinalists(heats, selectedAcara, finalSetupKini, _fasaParam)
         raw.forEach(f => {
           const key = isRelayAcara ? f.kodSekolah : f.noBib
           if (key) cetakQMap.set(key, f.qualifyType || 'q')
@@ -3060,13 +3064,14 @@ export default function PencatatInputKeputusan() {
                     onJana={handleJanaFinal}
                     loading={janaFinalLoading}
                     finalDijanaKe={finalDijanaKe}
-                    finalSetup={finalSetup}
+                    finalSetup={finalSetupKini}
                     fasaJana={fasaJana}
+                    nHeat={bilHeatSaringan(heats)}
                     sekolahMap={sekolahMap}
                     bibPrefixMap={bibPrefixMap}
                     lorongKumpulan={lorongKumpulan}
                     kapasiti={kapasitiSeterusnya}
-                    wildcardDilangkau={infoWildcardTanpaMasa(heats, selectedAcara, finalSetup, fasaJana)}
+                    wildcardDilangkau={infoWildcardTanpaMasa(heats, selectedAcara, finalSetupKini, fasaJana)}
                   />
                 )}
 

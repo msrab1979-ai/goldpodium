@@ -30,7 +30,7 @@ import useSchoolId from '../../hooks/useSchoolId'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { cariRekodUntukAcara, formatPrestasiRekod, tahunRekod, lokasiRekod } from '../../utils/rekodUtils'
-import { selectFinalists, getFinalistSetup, getJenisTab, serpentineSeed, bandingFinalis, infoWildcardTanpaMasa } from '../../utils/finalistUtils'
+import { selectFinalists, getFinalistSetup, getJenisTab, serpentineSeed, bandingFinalis, infoWildcardTanpaMasa, bilHeatSaringan, denganBilHeatSF } from '../../utils/finalistUtils'
 import { rollbackPostRasmi } from '../../utils/postRasmiUtils'
 import {
   WA_LORONG_KUMPULAN_DEFAULT,
@@ -1056,7 +1056,10 @@ function JanaFinalModal({ acara, heatList, kejohananId, onClose, onGenerated, se
       .then(([fsSnap, waSnap]) => {
         const fs = fsSnap.exists() ? fsSnap.data() : null
         setFinalSetup(fs)
-        setFinalis(selectFinalists(heatPhaseHeats, acara, fs, fasaJana))
+        // Bil heat SF: pilihan per acara (Tetapan Final) > waConfig > 2
+        const sfAcara = Number(fs?.bilHeatSFByAcara?.[String(acara.noAcara || acara.aceraId || acara.id)]) || 0
+        const sfEff = sfAcara || (waSnap.exists() && Number(waSnap.data().bilHeatSukuAkhir)) || 2
+        setFinalis(selectFinalists(heatPhaseHeats, acara, denganBilHeatSF(fs, acara, sfEff), fasaJana))
         if (waSnap.exists()) {
           const waData = waSnap.data()
           if (waData.lorongKumpulan) {
@@ -1069,8 +1072,8 @@ function JanaFinalModal({ acara, heatList, kejohananId, onClose, onGenerated, se
             })
             setLorongKumpulan({ ...WA_LORONG_KUMPULAN_DEFAULT, ...parsed })
           }
-          if (waData.bilHeatSukuAkhir) setBilHeatSF(Number(waData.bilHeatSukuAkhir) || 2)
         }
+        setBilHeatSF(sfEff)
       })
       .catch(() => {
         setFinalis(selectFinalists(heatPhaseHeats, acara, null, fasaJana))
@@ -1080,7 +1083,7 @@ function JanaFinalModal({ acara, heatList, kejohananId, onClose, onGenerated, se
 
   // Ambil gate semasa untuk paparan info
   const { bestHeat, bestTime } = finalSetup
-    ? getFinalistSetup(acara, finalSetup, fasaJana)
+    ? getFinalistSetup(acara, denganBilHeatSF(finalSetup, acara, bilHeatSF), fasaJana, bilHeatSaringan(heatPhaseHeats))
     : { bestHeat: 1, bestTime: 3 }
 
   function fmtPrestasi(val) {
@@ -1395,7 +1398,7 @@ function JanaFinalModal({ acara, heatList, kejohananId, onClose, onGenerated, se
 
 // ─── Modal: Jana Heat Individu (dari Status Panel) ───────────────────────────
 
-function QuickJanaModal({ acara, kejohananId, onClose, onDone, schoolId = '', atletBibMap = {}, namaSekolahMap = {}, kejDefaultLorong = 8 }) {
+function QuickJanaModal({ acara, kejohananId, onClose, onDone, schoolId = '', atletBibMap = {}, namaSekolahMap = {}, kejDefaultLorong = 8, kategoriList = [] }) {
   const isPadang = ['padang_lompat','padang_balin'].includes(acara.jenisAcara)
   const isMass   = acara.jenisAcara === 'mass_start'
 
@@ -4196,6 +4199,7 @@ export default function StartList() {
           atletBibMap={atletBibMap}
           namaSekolahMap={namaSekolahMap}
           kejDefaultLorong={kejDefaultLorong}
+          kategoriList={kategoriList}
           onClose={() => setQuickJanaAcara(null)}
           onDone={() => { setHeatCountTick(t => t + 1); setQuickJanaAcara(null) }}
         />

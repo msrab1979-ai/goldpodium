@@ -34,7 +34,7 @@ import {
   assignLorongHeat,
   detectJenisLorong,
 } from '../../utils/startListPdfUtils'
-import { selectFinalists, getFinalistSetup, serpentineSeed } from '../../utils/finalistUtils'
+import { selectFinalists, getFinalistSetup, serpentineSeed, bilHeatSaringan } from '../../utils/finalistUtils'
 
 // ─── Path helpers ─────────────────────────────────────────────────────────────
 
@@ -468,7 +468,7 @@ function JanaFinalisModal({ acara, heatList, finalSetup, fasa, schoolId, kejId, 
   const [saving,       setSaving]  = useState(false)
   const [err,          setErr]     = useState('')
 
-  const setup = finalSetup ? getFinalistSetup(acara, finalSetup, fasa) : null
+  const setup = finalSetup ? getFinalistSetup(acara, finalSetup, fasa, bilHeatSaringan(heatList)) : null
 
   // Heat yang ada keputusan rasmi
   const heatBerkeputusan = heatList.filter(h =>

@@ -23,6 +23,7 @@ import {
 import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
 import { MOD_RUMAH, JENIS_RUMAH } from '../../utils/modTenant'
+import { standardKelayakan, lorongAcara, BIL_HEAT_SF_LALAI } from '../../utils/finalistUtils'
 
 const EMPTY_FORM = {
   kod: '', label: '', nama: '', jenisSekolah: 'SR',
@@ -520,6 +521,9 @@ export function TetapanFinal({ kategoriList, schoolId, kejId }) {
   const [sfAceraIdMap, setSfAceraIdMap] = useState({})   // QF aceraId → SF aceraId
   const [filterKat,    setFilterKat]    = useState('semua')
   const [expandedKat,  setExpandedKat]  = useState({})
+  const [autoStandard, setAutoStandard] = useState(false)   // finalSetup.autoStandard
+  const [bilHeatSFMap, setBilHeatSFMap] = useState({})      // QF aceraId → bilangan heat SF
+  const [bukaMahir,    setBukaMahir]    = useState(false)
 
   useEffect(() => {
     if (!schoolId || !kejId) return
@@ -542,6 +546,8 @@ export function TetapanFinal({ kategoriList, schoolId, kejId }) {
         const snap = await getDoc(doc(db, tetapanPath, 'finalSetup'))
         if (snap.exists()) {
           setOverrides(snap.data().overrideByAcara || {})
+          setAutoStandard(!!snap.data().autoStandard)
+          setBilHeatSFMap(snap.data().bilHeatSFByAcara || {})
           setSukuOv(snap.data().sukuKeSeparuhByAcara || {})
           // Migrate: key lama (QF aceraId) → key baru (SF aceraId)
           const rawSep = snap.data().separuhKeAkhirByAcara || {}
@@ -615,6 +621,28 @@ export function TetapanFinal({ kategoriList, schoolId, kejId }) {
     setDirty(true); setSaved(false)
   }
 
+  // Standard automatik — simpan serta-merta (togol, bukan borang)
+  async function togolAuto(v) {
+    setAutoStandard(v)
+    if (v) setBukaMahir(false)
+    try {
+      await setDoc(doc(db, `tenants/${schoolId}/kejohanan/${kejId}/tetapan`, 'finalSetup'),
+        { autoStandard: v, updatedAt: serverTimestamp() }, { merge: true })
+    } catch (e) { setAutoStandard(!v); alert('Ralat simpan: ' + e.message) }
+  }
+
+  function setSF(aceraKey, n) {
+    setBilHeatSFMap(prev => ({ ...prev, [aceraKey]: Math.min(6, Math.max(1, n)) }))
+    setDirty(true); setSaved(false)
+  }
+
+  // Buang tetapan manual satu acara → kembali ikut standard automatik
+  function kembaliStandard(aceraKey, sfKey) {
+    const buang = obj => { const n = { ...obj }; delete n[aceraKey]; if (sfKey) delete n[sfKey]; return n }
+    setOverrides(buang); setSukuOv(buang); setSeparuhOv(buang)
+    setDirty(true); setSaved(false)
+  }
+
   async function handleSave() {
     setSaving(true)
     try {
@@ -635,12 +663,16 @@ export function TetapanFinal({ kategoriList, schoolId, kejId }) {
           cleanSeparuh[id] = { bestHeat: Number(v.bestHeat) || 0, bestTime: Number(v.bestTime) || 0 }
       })
       const tetapanPath = `tenants/${schoolId}/kejohanan/${kejId}/tetapan`
+      // mergeFields: ganti peta sepenuhnya — tetapan yang dibuang ("Kembali ke standard")
+      // benar-benar hilang (merge biasa gabung kunci lama). Medan lain doc kekal.
+      const cleanSF = Object.fromEntries(Object.entries(bilHeatSFMap).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)]))
       await setDoc(doc(db, tetapanPath, 'finalSetup'), {
         overrideByAcara: clean,
         sukuKeSeparuhByAcara: cleanSuku,
         separuhKeAkhirByAcara: cleanSeparuh,
+        bilHeatSFByAcara: cleanSF,
         updatedAt: serverTimestamp(),
-      }, { merge: true })
+      }, { mergeFields: ['overrideByAcara', 'sukuKeSeparuhByAcara', 'separuhKeAkhirByAcara', 'bilHeatSFByAcara', 'updatedAt'] })
       setDirty(false); setSaved(true)
       setTimeout(() => setSaved(false), 3000)
     } catch (e) { alert('Ralat simpan: ' + e.message) }
@@ -666,243 +698,299 @@ export function TetapanFinal({ kategoriList, schoolId, kejId }) {
   return (
     <div className="space-y-5">
 
-      {/* Table Master Sifir */}
-      <div className="bg-white border border-gray-100 rounded-xl shadow-sm overflow-hidden">
-        <div className="px-4 py-2.5 bg-gray-50 border-b border-gray-100 flex items-center gap-2">
-          <span className="text-[11px] font-bold text-gray-600 uppercase tracking-wide">Sifir Rujukan Standard</span>
-          <span className="text-[10px] text-gray-400">— panduan set BH / BT</span>
+      {/* Standard automatik — pemula tak perlu set apa-apa */}
+      <div className={`bg-white rounded-2xl border p-5 flex flex-wrap items-center gap-4 ${autoStandard ? 'border-green-200' : 'border-gray-200'}`}>
+        {autoStandard ? (
+          <svg className="w-11 h-11 text-green-700 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" /><path strokeLinecap="round" strokeLinejoin="round" d="M7.5 12.5l3 3 6-6.5" />
+          </svg>
+        ) : null}
+        <div className="flex-1 min-w-[240px]">
+          <p className="text-lg font-extrabold text-gray-900">
+            {autoStandard ? 'Finalis dipilih automatik ikut standard' : 'Guna standard automatik?'}
+          </p>
+          <p className="text-sm text-gray-600 mt-0.5">
+            {autoStandard
+              ? 'Ikut bilangan heat dan lorong (MSSD: 2 heat 3+2 · 3 heat 2+2 · 4 heat 1+4…). Anda tak perlu buat apa-apa.'
+              : 'Sekarang acara tanpa tetapan guna 1 teratas setiap heat + 3 masa terbaik — boleh tinggalkan lorong kosong.'}
+          </p>
         </div>
-        <div className="flex divide-x divide-gray-100">
-          <div className="flex-1 p-3">
-            <p className="text-[10px] font-bold text-green-700 mb-2">🟢 Mod Best Heat (BH &gt; 0) — 8 ke Final</p>
-            <table className="w-full text-[10px]">
-              <thead>
-                <tr className="text-[9px] font-bold text-gray-400 border-b border-gray-100">
-                  <th className="pb-1 text-center">Bil Heat</th>
-                  <th className="pb-1 text-center">BH/heat</th>
-                  <th className="pb-1 text-center">BT</th>
-                  <th className="pb-1 text-center">= Final</th>
-                  <th className="pb-1 text-center">Formula</th>
-                </tr>
-              </thead>
-              <tbody>
-                {SIFIR_STANDARD.map(row => (
-                  <tr key={row.heat} className="border-b border-gray-50 last:border-0">
-                    <td className="py-1 text-center font-bold text-gray-700">{row.heat}</td>
-                    <td className="py-1 text-center font-mono font-bold text-green-700">{row.bh}</td>
-                    <td className="py-1 text-center font-mono font-bold text-blue-600">{row.bt}</td>
-                    <td className="py-1 text-center font-bold text-gray-800">8</td>
-                    <td className="py-1 text-center text-gray-400 font-mono">{row.heat}×{row.bh}+{row.bt}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="w-44 p-3 bg-blue-50/40 flex flex-col justify-center">
-            <p className="text-[10px] font-bold text-blue-700 mb-2">🔵 Mod Best Time (BH = 0)</p>
-            <div className="bg-white border border-blue-100 rounded-lg px-3 py-2 text-center mb-2">
-              <p className="font-bold text-base text-blue-600">BH = 0 · BT = 8</p>
-            </div>
-            <p className="text-[9px] text-blue-500 leading-relaxed">8 masa terbaik dari semua heat — sifir BH tidak digunakan.</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Filter kategori */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Tapis:</span>
-        <button onClick={() => setFilterKat('semua')}
-          className={`px-3 py-1 rounded-full text-[10px] font-bold border transition-colors ${filterKat === 'semua' ? 'bg-[#003399] text-white border-[#003399]' : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}>
-          Semua
+        <button type="button" onClick={() => togolAuto(!autoStandard)}
+          className={`min-h-[44px] px-5 rounded-xl text-sm font-bold ${autoStandard ? 'border border-gray-300 text-gray-700 hover:bg-gray-50' : 'bg-[#003399] text-white hover:bg-[#002277]'}`}>
+          {autoStandard ? 'Matikan' : 'Hidupkan'}
         </button>
-        {katUnik.map(k => (
-          <button key={k.kod} onClick={() => setFilterKat(k.kod)}
-            className={`px-3 py-1 rounded-full text-[10px] font-bold border transition-colors ${filterKat === k.kod ? 'text-white border-transparent' : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}
-            style={filterKat === k.kod ? { backgroundColor: k.warna || '#6366f1' } : {}}>
-            {k.label || k.kod}
-          </button>
-        ))}
       </div>
 
-      {acaraList.length === 0 && (
-        <div className="bg-gray-50 rounded-xl border border-dashed border-gray-200 px-4 py-8 text-center">
-          <p className="text-xs text-gray-400">Tiada acara dalam kejohanan ini. Tambah acara dalam modul Acara terlebih dahulu.</p>
+      {autoStandard && !bukaMahir ? (
+        <button type="button" onClick={() => setBukaMahir(true)}
+          className="w-full min-h-[52px] bg-white border border-gray-200 rounded-2xl px-5 text-left text-sm font-semibold text-gray-700 flex items-center justify-between hover:bg-gray-50">
+          <span>Ubah untuk acara tertentu (mahir){Object.keys(overrides).length + Object.keys(sukuOv).length + Object.keys(separuhOv).length > 0 ? ' — ada tetapan manual' : ''}</span>
+          <span className="text-[#003399]">▼</span>
+        </button>
+      ) : (<>
+        {/* Table Master Sifir */}
+        <div className="bg-white border border-gray-100 rounded-xl shadow-sm overflow-hidden">
+          <div className="px-4 py-2.5 bg-gray-50 border-b border-gray-100 flex items-center gap-2">
+            <span className="text-[11px] font-bold text-gray-600 uppercase tracking-wide">Sifir Rujukan Standard</span>
+            <span className="text-[10px] text-gray-400">— panduan set BH / BT</span>
+          </div>
+          <div className="flex divide-x divide-gray-100">
+            <div className="flex-1 p-3">
+              <p className="text-[10px] font-bold text-green-700 mb-2">🟢 Mod Best Heat (BH &gt; 0) — 8 ke Final</p>
+              <table className="w-full text-[10px]">
+                <thead>
+                  <tr className="text-[9px] font-bold text-gray-400 border-b border-gray-100">
+                    <th className="pb-1 text-center">Bil Heat</th>
+                    <th className="pb-1 text-center">BH/heat</th>
+                    <th className="pb-1 text-center">BT</th>
+                    <th className="pb-1 text-center">= Final</th>
+                    <th className="pb-1 text-center">Formula</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {SIFIR_STANDARD.map(row => (
+                    <tr key={row.heat} className="border-b border-gray-50 last:border-0">
+                      <td className="py-1 text-center font-bold text-gray-700">{row.heat}</td>
+                      <td className="py-1 text-center font-mono font-bold text-green-700">{row.bh}</td>
+                      <td className="py-1 text-center font-mono font-bold text-blue-600">{row.bt}</td>
+                      <td className="py-1 text-center font-bold text-gray-800">8</td>
+                      <td className="py-1 text-center text-gray-400 font-mono">{row.heat}×{row.bh}+{row.bt}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="w-44 p-3 bg-blue-50/40 flex flex-col justify-center">
+              <p className="text-[10px] font-bold text-blue-700 mb-2">🔵 Mod Best Time (BH = 0)</p>
+              <div className="bg-white border border-blue-100 rounded-lg px-3 py-2 text-center mb-2">
+                <p className="font-bold text-base text-blue-600">BH = 0 · BT = 8</p>
+              </div>
+              <p className="text-[9px] text-blue-500 leading-relaxed">8 masa terbaik dari semua heat — sifir BH tidak digunakan.</p>
+            </div>
+          </div>
         </div>
-      )}
 
-      {perKat.map(({ kat, acara }) => {
-        const isOpen    = expandedKat[kat.kod] !== false
-        const ovCount   = acara.filter(a => overrides[a.id] || sukuOv[a.id] || separuhOv[a.id]).length
-        const warnCount = acara.filter(a => heatCountMap[a.aceraId || a.id] === 0 || !heatCountMap[a.aceraId || a.id]).length
-
-        return (
-          <div key={kat.kod} className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-            <button
-              onClick={() => setExpandedKat(p => ({ ...p, [kat.kod]: !isOpen }))}
-              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors text-left">
-              <span className="w-6 h-6 rounded-lg flex items-center justify-center text-white text-[9px] font-black shrink-0"
-                style={{ backgroundColor: kat.warna || '#6366f1' }}>{kat.kod}</span>
-              <span className="text-xs font-bold text-gray-700 flex-1">{kat.label} — {kat.nama}</span>
-              {warnCount > 0 && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-600">{warnCount} belum heat</span>}
-              {ovCount > 0 && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-600">{ovCount} set</span>}
-              <span className="text-[10px] text-gray-300">{acara.length} acara</span>
-              <svg className={`w-3.5 h-3.5 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-                fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-              </svg>
+        {/* Filter kategori */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Tapis:</span>
+          <button onClick={() => setFilterKat('semua')}
+            className={`px-3 py-1 rounded-full text-[10px] font-bold border transition-colors ${filterKat === 'semua' ? 'bg-[#003399] text-white border-[#003399]' : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}>
+            Semua
+          </button>
+          {katUnik.map(k => (
+            <button key={k.kod} onClick={() => setFilterKat(k.kod)}
+              className={`px-3 py-1 rounded-full text-[10px] font-bold border transition-colors ${filterKat === k.kod ? 'text-white border-transparent' : 'border-gray-200 text-gray-500 hover:bg-gray-50'}`}
+              style={filterKat === k.kod ? { backgroundColor: k.warna || '#6366f1' } : {}}>
+              {k.label || k.kod}
             </button>
+          ))}
+        </div>
 
-            {isOpen && (
-              <div className="border-t border-gray-100 divide-y divide-gray-50">
-                {acara.map((a, i) => {
-                  const aceraKey  = a.aceraId || a.id
-                  const n         = heatCountMap[aceraKey] || 0
-                  const peserta   = pesertaMap[aceraKey] || 0
-                  const isQF      = a.peringkat === 'saringan_qf'
-                  const isSF      = a.peringkat === 'separuh_akhir'
-                  const belumHeat = n === 0
+        {acaraList.length === 0 && (
+          <div className="bg-gray-50 rounded-xl border border-dashed border-gray-200 px-4 py-8 text-center">
+            <p className="text-xs text-gray-400">Tiada acara dalam kejohanan ini. Tambah acara dalam modul Acara terlebih dahulu.</p>
+          </div>
+        )}
 
-                  // QF→SF (hanya untuk acara QF)
-                  const sukuRow = sukuOv[aceraKey] || {}
-                  const sukuBH  = sukuRow.bestHeat !== undefined ? Number(sukuRow.bestHeat) : 1
-                  const sukuBT  = sukuRow.bestTime !== undefined ? Number(sukuRow.bestTime) : 3
-                  const sukuTotal = n > 0 ? n * sukuBH + sukuBT : null
-                  // QF→SF: sasaran gandaan 8 (16 tipikal = 2 heat SF × 8 lorong), BUKAN 8
-                  const sukuOk    = sukuTotal !== null && sukuTotal > 0 && sukuTotal % 8 === 0
-                  const sukuHeatSF = sukuTotal !== null && sukuTotal > 0 ? Math.ceil(sukuTotal / 8) : 0
+        {perKat.map(({ kat, acara }) => {
+          const isOpen    = expandedKat[kat.kod] !== false
+          const ovCount   = acara.filter(a => overrides[a.id] || sukuOv[a.id] || separuhOv[a.id]).length
+          const warnCount = acara.filter(a => heatCountMap[a.aceraId || a.id] === 0 || !heatCountMap[a.aceraId || a.id]).length
 
-                  // SF→Final (untuk acara QF — kira bilangan heat SF dari heatCountMap)
-                  const sfAceraId = sfAceraIdMap[aceraKey] || sfAceraIdMap[String(a.noAcara)] || null
-                  const sepRow    = sfAceraId ? (separuhOv[sfAceraId] || {}) : {}
-                  const sepBH     = sepRow.bestHeat !== undefined ? Number(sepRow.bestHeat) : 1
-                  const sepBT     = sepRow.bestTime !== undefined ? Number(sepRow.bestTime) : 3
-                  const nSF       = sfAceraId ? (heatCountMap[sfAceraId] || 0) : 0
-                  const sepTotal  = nSF > 0 ? nSF * sepBH + sepBT : null
-                  const sepOk     = sepTotal === 8
+          return (
+            <div key={kat.kod} className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+              <button
+                onClick={() => setExpandedKat(p => ({ ...p, [kat.kod]: !isOpen }))}
+                className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors text-left">
+                <span className="w-6 h-6 rounded-lg flex items-center justify-center text-white text-[9px] font-black shrink-0"
+                  style={{ backgroundColor: kat.warna || '#6366f1' }}>{kat.kod}</span>
+                <span className="text-xs font-bold text-gray-700 flex-1">{kat.label} — {kat.nama}</span>
+                {warnCount > 0 && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-600">{warnCount} belum heat</span>}
+                {ovCount > 0 && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-600">{ovCount} set</span>}
+                <span className="text-[10px] text-gray-300">{acara.length} acara</span>
+                <svg className={`w-3.5 h-3.5 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                  fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
 
-                  // SF/biasa → Final
-                  const ov      = overrides[aceraKey] || {}
-                  const bh      = ov.bestHeat !== undefined ? Number(ov.bestHeat) : 1
-                  const bt      = ov.bestTime !== undefined ? Number(ov.bestTime) : 3
-                  const total   = n > 0 ? n * bh + bt : null
-                  const ok      = total === 8
-                  const stdRow  = SIFIR_STANDARD.find(r => r.heat === n)
+              {isOpen && (
+                <div className="border-t border-gray-100 divide-y divide-gray-50">
+                  {acara.map((a, i) => {
+                    const aceraKey  = a.aceraId || a.id
+                    const n         = heatCountMap[aceraKey] || 0
+                    const peserta   = pesertaMap[aceraKey] || 0
+                    const isQF      = a.peringkat === 'saringan_qf'
+                    const isSF      = a.peringkat === 'separuh_akhir'
+                    const belumHeat = n === 0
 
-                  // Label peringkat badge
-                  const peringkatBadge = isQF
-                    ? <span className="text-[8px] font-bold px-1.5 py-0.5 rounded-full bg-teal-100 text-teal-700">QF</span>
-                    : isSF
-                    ? <span className="text-[8px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700">SF</span>
-                    : null
+                    // Lalai bila tiada tetapan manual: standard automatik (autoStandard) atau 1 + 3 (asal)
+                    const lorong  = lorongAcara(a)
+                    const LAMA    = { bestHeat: 1, bestTime: 3 }
+                    const sfN     = Number(bilHeatSFMap[aceraKey]) || BIL_HEAT_SF_LALAI
 
-                  return (
-                    <div key={a.id} className={`px-4 py-3 ${i%2===0?'':'bg-gray-50/40'}`}>
+                    // QF→SF (hanya untuk acara QF)
+                    const sukuRow = sukuOv[aceraKey] || {}
+                    const defSuku = autoStandard && n > 0 ? standardKelayakan(n, sfN * lorong) : LAMA
+                    const sukuBH  = sukuRow.bestHeat !== undefined ? Number(sukuRow.bestHeat) : defSuku.bestHeat
+                    const sukuBT  = sukuRow.bestTime !== undefined ? Number(sukuRow.bestTime) : defSuku.bestTime
+                    const sukuTotal = n > 0 ? n * sukuBH + sukuBT : null
+                    // QF→SF: sasaran gandaan lorong (16 tipikal = 2 heat SF × 8 lorong), BUKAN 8
+                    const sukuOk    = sukuTotal !== null && sukuTotal > 0 && sukuTotal % lorong === 0
+                    const sukuHeatSF = sukuTotal !== null && sukuTotal > 0 ? Math.ceil(sukuTotal / lorong) : 0
 
-                      {/* Header acara */}
-                      <div className="flex items-center gap-2 mb-2.5">
-                        <p className="text-xs font-bold text-gray-800 flex-1">{a.namaAcara}</p>
-                        {peringkatBadge}
-                        {a.jenisAcara === 'relay' && <span className="text-[8px] font-bold px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-600">RELAY</span>}
-                        {belumHeat
-                          ? <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-600">⚠ Belum jana heat</span>
-                          : <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700">{n} heat</span>}
-                        {peserta > 0 && <span className="text-[10px] text-gray-400">{peserta} atlet</span>}
-                      </div>
+                    // SF→Final (untuk acara QF — kira bilangan heat SF dari heatCountMap)
+                    const sfAceraId = sfAceraIdMap[aceraKey] || sfAceraIdMap[String(a.noAcara)] || null
+                    const sepRow    = sfAceraId ? (separuhOv[sfAceraId] || {}) : {}
+                    // Heat SF belum dijana → guna bilangan yang admin pilih (mod automatik)
+                    const nSF       = sfAceraId ? (heatCountMap[sfAceraId] || 0) || (autoStandard ? sfN : 0) : 0
+                    const defSep    = autoStandard && nSF > 0 ? standardKelayakan(nSF, lorong) : LAMA
+                    const sepBH     = sepRow.bestHeat !== undefined ? Number(sepRow.bestHeat) : defSep.bestHeat
+                    const sepBT     = sepRow.bestTime !== undefined ? Number(sepRow.bestTime) : defSep.bestTime
+                    const sepTotal  = nSF > 0 ? nSF * sepBH + sepBT : null
+                    const sepOk     = sepTotal === lorong
 
-                      {belumHeat && (
-                        <p className="text-[10px] text-amber-500 mb-2">Jana heat dalam Start List dahulu sebelum tetapkan BH/BT.</p>
-                      )}
+                    // SF/biasa → Final
+                    const ov      = overrides[aceraKey] || {}
+                    const defFin  = autoStandard && n > 0 ? standardKelayakan(n, lorong) : LAMA
+                    const bh      = ov.bestHeat !== undefined ? Number(ov.bestHeat) : defFin.bestHeat
+                    const bt      = ov.bestTime !== undefined ? Number(ov.bestTime) : defFin.bestTime
+                    const total   = n > 0 ? n * bh + bt : null
+                    const ok      = total === lorong
+                    const adaManual = !!(overrides[aceraKey] || sukuOv[aceraKey] || (sfAceraId && separuhOv[sfAceraId]))
+                    const stdRow  = SIFIR_STANDARD.find(r => r.heat === n)
 
-                      {/* Baris 1: QF→SF (hanya acara QF) */}
-                      {isQF && (
-                        <div className="bg-teal-50/60 rounded-lg px-3 py-2 mb-1.5">
-                          <p className="text-[9px] font-bold text-teal-600 uppercase tracking-wide mb-1.5">QF → Separuh Akhir (SF)</p>
-                          <div className="flex items-center gap-3 flex-wrap">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[10px] text-gray-500 w-16">BH / heat</span>
-                              <input type="number" min={0} max={99} value={sukuBH}
-                                onChange={e => setSukuOvField(aceraKey, 'bestHeat', e.target.value)}
-                                className={numCls + (sukuOv[aceraKey] ? ' border-teal-300' : '')} />
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[10px] text-gray-500 w-6">BT</span>
-                              <input type="number" min={0} max={99} value={sukuBT}
-                                onChange={e => setSukuOvField(aceraKey, 'bestTime', e.target.value)}
-                                className={numCls + (sukuOv[aceraKey] ? ' border-teal-300' : '')} />
-                            </div>
-                            {sukuTotal !== null && (
-                              <span className={`font-black text-sm ${sukuOk ? 'text-green-600' : 'text-amber-500'}`}>
-                                = {sukuTotal}
-                                <span className="font-semibold text-[10px] ml-1">
-                                  {sukuOk
-                                    ? `→ ${sukuHeatSF} heat SF penuh`
-                                    : sukuTotal > 0 ? `→ ${sukuHeatSF} heat SF (tak muat penuh — sasar gandaan 8, cth 16)` : ''}
-                                </span>
-                              </span>
-                            )}
-                          </div>
+                    // Label peringkat badge
+                    const peringkatBadge = isQF
+                      ? <span className="text-[8px] font-bold px-1.5 py-0.5 rounded-full bg-teal-100 text-teal-700">QF</span>
+                      : isSF
+                      ? <span className="text-[8px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700">SF</span>
+                      : null
+
+                    return (
+                      <div key={a.id} className={`px-4 py-3 ${i%2===0?'':'bg-gray-50/40'}`}>
+
+                        {/* Header acara */}
+                        <div className="flex items-center gap-2 mb-2.5">
+                          <p className="text-xs font-bold text-gray-800 flex-1">{a.namaAcara}</p>
+                          {peringkatBadge}
+                          {a.jenisAcara === 'relay' && <span className="text-[8px] font-bold px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-600">RELAY</span>}
+                          {belumHeat
+                            ? <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-600">⚠ Belum jana heat</span>
+                            : <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700">{n} heat</span>}
+                          {peserta > 0 && <span className="text-[10px] text-gray-400">{peserta} atlet</span>}
+                          {autoStandard && adaManual && (
+                            <button type="button" onClick={() => kembaliStandard(aceraKey, sfAceraId)}
+                              className="text-[11px] font-bold text-[#003399] border border-[#003399]/40 rounded-lg px-2.5 py-1 hover:bg-blue-50">
+                              Kembali ke standard
+                            </button>
+                          )}
                         </div>
-                      )}
 
-                      {/* Baris 2: SF→Final (acara QF pakai separuhOv, acara SF/biasa pakai overrides) */}
-                      <div className="bg-indigo-50/60 rounded-lg px-3 py-2">
-                        <p className="text-[9px] font-bold text-indigo-500 uppercase tracking-wide mb-1.5">
-                          {isQF ? 'SF → Akhir / Final' : isSF ? 'SF → Akhir / Final' : '→ Akhir / Final'}
-                        </p>
-                        {isQF ? (
-                          // Acara QF: SF→Final guna separuhOv (heat SF belum tentu sama dgn heat QF)
-                          <div className="flex items-center gap-3 flex-wrap">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[10px] text-gray-500 w-16">BH / heat</span>
-                              <input type="number" min={0} max={99} value={sepBH}
-                                onChange={e => sfAceraId && setSeparuhOvField(sfAceraId, 'bestHeat', e.target.value)}
-                                className={numCls + (sfAceraId && separuhOv[sfAceraId] ? ' border-indigo-300' : '')} />
+                        {belumHeat && (
+                          <p className="text-[10px] text-amber-500 mb-2">Jana heat dalam Start List dahulu sebelum tetapkan BH/BT.</p>
+                        )}
+
+                        {/* Baris 1: QF→SF (hanya acara QF) */}
+                        {isQF && (
+                          <div className="bg-teal-50/60 rounded-lg px-3 py-2 mb-1.5">
+                            <p className="text-[9px] font-bold text-teal-600 uppercase tracking-wide mb-1.5">QF → Separuh Akhir (SF)</p>
+                            <div className="flex items-center gap-2 mb-2 text-xs text-gray-700">
+                              <span className="font-semibold">Separuh Akhir:</span>
+                              <button type="button" aria-label="Kurang heat separuh akhir" onClick={() => setSF(aceraKey, sfN - 1)}
+                                className="w-9 h-9 rounded-lg border-2 border-[#003399] text-[#003399] font-black">−</button>
+                              <b className="w-6 text-center text-base text-[#003399]">{sfN}</b>
+                              <button type="button" aria-label="Tambah heat separuh akhir" onClick={() => setSF(aceraKey, sfN + 1)}
+                                className="w-9 h-9 rounded-lg border-2 border-[#003399] text-[#003399] font-black">+</button>
+                              <span>heat · sasaran {sfN * lorong} atlet</span>
                             </div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[10px] text-gray-500 w-6">BT</span>
-                              <input type="number" min={0} max={99} value={sepBT}
-                                onChange={e => sfAceraId && setSeparuhOvField(sfAceraId, 'bestTime', e.target.value)}
-                                className={numCls + (sfAceraId && separuhOv[sfAceraId] ? ' border-indigo-300' : '')} />
-                            </div>
-                            {sepTotal !== null
-                              ? <span className={`font-black text-sm ${sepOk ? 'text-green-600' : 'text-amber-500'}`}>{sepTotal}</span>
-                              : <span className="text-[9px] text-gray-400">{nSF === 0 ? 'Jana heat SF dahulu' : '—'}</span>
-                            }
-                          </div>
-                        ) : (
-                          // Acara SF / biasa: guna overrides
-                          <div className="flex items-center gap-3 flex-wrap">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[10px] text-gray-500 w-16">BH / heat</span>
-                              <input type="number" min={0} max={99} value={bh}
-                                onChange={e => setOv(aceraKey, 'bestHeat', e.target.value)}
-                                className={numCls + (overrides[aceraKey] ? ' border-indigo-300' : '')} />
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[10px] text-gray-500 w-6">BT</span>
-                              <input type="number" min={0} max={99} value={bt}
-                                onChange={e => setOv(aceraKey, 'bestTime', e.target.value)}
-                                className={numCls + (overrides[aceraKey] ? ' border-indigo-300' : '')} />
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <span className="text-[10px] text-gray-400">=</span>
-                              {total !== null
-                                ? <span className={`font-black text-sm ${ok ? 'text-green-600' : 'text-amber-500'}`}>{total}</span>
-                                : <span className="text-[10px] text-gray-300">—</span>}
-                              {total !== null && !ok && stdRow &&
-                                <span className="text-[9px] text-gray-400 ml-1">(std: BH={stdRow.bh}/BT={stdRow.bt})</span>}
+                            <div className="flex items-center gap-3 flex-wrap">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] text-gray-500 w-16">BH / heat</span>
+                                <input type="number" min={0} max={99} value={sukuBH}
+                                  onChange={e => setSukuOvField(aceraKey, 'bestHeat', e.target.value)}
+                                  className={numCls + (sukuOv[aceraKey] ? ' border-teal-300' : '')} />
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] text-gray-500 w-6">BT</span>
+                                <input type="number" min={0} max={99} value={sukuBT}
+                                  onChange={e => setSukuOvField(aceraKey, 'bestTime', e.target.value)}
+                                  className={numCls + (sukuOv[aceraKey] ? ' border-teal-300' : '')} />
+                              </div>
+                              {sukuTotal !== null && (
+                                <span className={`font-black text-sm ${sukuOk ? 'text-green-600' : 'text-amber-500'}`}>
+                                  = {sukuTotal}
+                                  <span className="font-semibold text-[10px] ml-1">
+                                    {sukuOk
+                                      ? `→ ${sukuHeatSF} heat SF penuh`
+                                      : sukuTotal > 0 ? `→ ${sukuHeatSF} heat SF (tak muat penuh — sasar gandaan 8, cth 16)` : ''}
+                                  </span>
+                                </span>
+                              )}
                             </div>
                           </div>
                         )}
+
+                        {/* Baris 2: SF→Final (acara QF pakai separuhOv, acara SF/biasa pakai overrides) */}
+                        <div className="bg-indigo-50/60 rounded-lg px-3 py-2">
+                          <p className="text-[9px] font-bold text-indigo-500 uppercase tracking-wide mb-1.5">
+                            {isQF ? 'SF → Akhir / Final' : isSF ? 'SF → Akhir / Final' : '→ Akhir / Final'}
+                          </p>
+                          {isQF ? (
+                            // Acara QF: SF→Final guna separuhOv (heat SF belum tentu sama dgn heat QF)
+                            <div className="flex items-center gap-3 flex-wrap">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] text-gray-500 w-16">BH / heat</span>
+                                <input type="number" min={0} max={99} value={sepBH}
+                                  onChange={e => sfAceraId && setSeparuhOvField(sfAceraId, 'bestHeat', e.target.value)}
+                                  className={numCls + (sfAceraId && separuhOv[sfAceraId] ? ' border-indigo-300' : '')} />
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] text-gray-500 w-6">BT</span>
+                                <input type="number" min={0} max={99} value={sepBT}
+                                  onChange={e => sfAceraId && setSeparuhOvField(sfAceraId, 'bestTime', e.target.value)}
+                                  className={numCls + (sfAceraId && separuhOv[sfAceraId] ? ' border-indigo-300' : '')} />
+                              </div>
+                              {sepTotal !== null
+                                ? <span className={`font-black text-sm ${sepOk ? 'text-green-600' : 'text-amber-500'}`}>{sepTotal}</span>
+                                : <span className="text-[9px] text-gray-400">{nSF === 0 ? 'Jana heat SF dahulu' : '—'}</span>
+                              }
+                            </div>
+                          ) : (
+                            // Acara SF / biasa: guna overrides
+                            <div className="flex items-center gap-3 flex-wrap">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] text-gray-500 w-16">BH / heat</span>
+                                <input type="number" min={0} max={99} value={bh}
+                                  onChange={e => setOv(aceraKey, 'bestHeat', e.target.value)}
+                                  className={numCls + (overrides[aceraKey] ? ' border-indigo-300' : '')} />
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] text-gray-500 w-6">BT</span>
+                                <input type="number" min={0} max={99} value={bt}
+                                  onChange={e => setOv(aceraKey, 'bestTime', e.target.value)}
+                                  className={numCls + (overrides[aceraKey] ? ' border-indigo-300' : '')} />
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <span className="text-[10px] text-gray-400">=</span>
+                                {total !== null
+                                  ? <span className={`font-black text-sm ${ok ? 'text-green-600' : 'text-amber-500'}`}>{total}</span>
+                                  : <span className="text-[10px] text-gray-300">—</span>}
+                                {total !== null && !ok && stdRow &&
+                                  <span className="text-[9px] text-gray-400 ml-1">(std: BH={stdRow.bh}/BT={stdRow.bt})</span>}
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        )
-      })}
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </>)}
 
       {dirty && (
         <div className="sticky bottom-4 z-20">

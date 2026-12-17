@@ -31,6 +31,8 @@ export async function ciptaAcaraPembina({ schoolId, kejId, docs, kategoriList, h
   await tulisBerperingkat([
     ...docs.map(d => b => b.set(doc(db, `${base}/acara`, d.id), { ...d.data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })),
     ...kategoriList.map(k => b => b.set(doc(db, `${base}/kategori`, k.kod || k.id), { ...hadKategori, updatedAt: serverTimestamp() }, { merge: true })),
+    // Kejohanan dibina dengan Pembina → finalis ikut standard automatik (boleh dimatikan di Tetapan Final)
+    b => b.set(doc(db, `${base}/tetapan`, 'finalSetup'), { autoStandard: true, updatedAt: serverTimestamp() }, { merge: true }),
   ])
 
   // Ingat senarai acara untuk kejohanan akan datang (gagal di sini tidak menjejaskan acara)

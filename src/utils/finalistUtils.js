@@ -20,13 +20,62 @@ export function getJenisTab(acara) {
   return 'larian' // lorong, mass_start
 }
 
+// ─── Standard automatik (finalSetup.autoStandard) ────────────────────────────
+// sasaran = heat peringkat seterusnya × lorong. Teratas setiap heat = (sasaran − 2) ÷ heat
+// (bundar ke bawah, min 1); baki = masa terbaik. Untuk 8 lorong ia sama dengan jadual MSSD:
+// 2 heat 3+2 · 3 heat 2+2 · 4 heat 1+4 · 5 heat 1+3 · 6 heat 1+2.
+export function standardKelayakan(nHeat, sasaran = 8) {
+  const n = Number(nHeat) || 0
+  const t = Number(sasaran) || 8
+  if (n <= 1) return { bestHeat: t, bestTime: 0 }
+  if (n >= t) return n === t ? { bestHeat: 1, bestTime: 0 } : { bestHeat: 0, bestTime: t }
+  const bestHeat = Math.max(1, Math.floor((t - 2) / n))
+  return { bestHeat, bestTime: t - n * bestHeat }
+}
+
+export const BIL_HEAT_SF_LALAI = 2
+
+export function lorongAcara(acara) {
+  return Number(acara?.bilanganLorong) || Number(acara?.bilanganFinalis) || 8
+}
+
+// Bilangan heat Separuh Akhir yang admin pilih (kunci = aceraId QF)
+export function bilHeatSF(acara, finalSetup) {
+  const map = finalSetup?.bilHeatSFByAcara || {}
+  for (const k of [acara?.noAcara, acara?.aceraId, acara?.acaraId, acara?.id].filter(Boolean)) {
+    if (Number(map[String(k)]) > 0) return Number(map[String(k)])
+  }
+  return BIL_HEAT_SF_LALAI
+}
+
+// Salinan finalSetup dengan bilangan heat SF berkesan untuk acara ini (dari waConfig /
+// pilihan modal) — supaya sasaran QF→SF selaras dengan bilangan heat yang dijana
+export function denganBilHeatSF(finalSetup, acara, n) {
+  if (!finalSetup || !(Number(n) > 0)) return finalSetup
+  const key = String(acara?.noAcara || acara?.aceraId || acara?.id || '')
+  if (Number(finalSetup.bilHeatSFByAcara?.[key]) > 0) return finalSetup
+  return { ...finalSetup, bilHeatSFByAcara: { ...(finalSetup.bilHeatSFByAcara || {}), [key]: Number(n) } }
+}
+
+export function sasaranFinalis(acara, finalSetup, fasa = 'toFinal') {
+  const lorong = lorongAcara(acara)
+  return fasa === 'sukuKeSeparuh' ? bilHeatSF(acara, finalSetup) * lorong : lorong
+}
+
+// Bilangan heat saringan (bukan final) — untuk standard automatik
+export function bilHeatSaringan(heats = []) {
+  return heats.filter(h => !['final', 'terus_final'].includes(h.fasa)).length
+}
+
 /**
  * Dapatkan {bestHeat, bestTime} untuk satu acara.
- * Priority: override per aceraId > default per kategori > fallback (1, 3)
+ * Priority: override per aceraId > standard automatik (autoStandard + nHeat) >
+ *           default per kategori > fallback (1, 3)
  *
- * @param {string} fasa - 'toFinal' (default) atau 'sukuKeSeparuh'
+ * @param {string} fasa  - 'toFinal' (default) atau 'sukuKeSeparuh'
+ * @param {number} nHeat - bilangan heat saringan (0 = tidak diketahui → tiada standard auto)
  */
-export function getFinalistSetup(acara, finalSetup, fasa = 'toFinal') {
+export function getFinalistSetup(acara, finalSetup, fasa = 'toFinal', nHeat = 0) {
   const FALLBACK = { bestHeat: 1, bestTime: 3 }
   if (!finalSetup) return FALLBACK
 
@@ -48,11 +97,15 @@ export function getFinalistSetup(acara, finalSetup, fasa = 'toFinal') {
     return null
   }
 
+  const auto = finalSetup.autoStandard && nHeat > 0
+    ? standardKelayakan(nHeat, sasaranFinalis(acara, finalSetup, fasa))
+    : null
+
   // Suku akhir → separuh akhir: baca field berasingan
   if (fasa === 'sukuKeSeparuh') {
     const ovr = findInMap(finalSetup.sukuKeSeparuhByAcara)
     if (ovr) return { bestHeat: ovr.bestHeat ?? 1, bestTime: ovr.bestTime ?? 0 }
-    return FALLBACK
+    return auto || FALLBACK
   }
 
   // 1a. SF → Akhir override (SF aceraId sebagai key)
@@ -62,6 +115,9 @@ export function getFinalistSetup(acara, finalSetup, fasa = 'toFinal') {
   // 1b. Override per acara (→ akhir)
   const ovr = findInMap(finalSetup.overrideByAcara)
   if (ovr) return { bestHeat: ovr.bestHeat ?? 1, bestTime: ovr.bestTime ?? 3 }
+
+  // 1c. Standard automatik ikut bilangan heat
+  if (auto) return auto
 
   // 2. Default per kategori
   const jenisTab = getJenisTab(acara)
@@ -87,7 +143,7 @@ export function getFinalistSetup(acara, finalSetup, fasa = 'toFinal') {
  * @returns {Array} senarai atlet layak { noBib, namaAtlet, kodSekolah, keputusan, heatId, noHeat }
  */
 export function selectFinalists(heats, acara, finalSetup, fasa = 'toFinal') {
-  const { bestHeat, bestTime } = getFinalistSetup(acara, finalSetup, fasa)
+  const { bestHeat, bestTime } = getFinalistSetup(acara, finalSetup, fasa, bilHeatSaringan(heats))
   const isPadang = ['padang_lompat', 'padang_balin'].includes(acara.jenisAcara)
   const isRelay  = acara.jenisAcara === 'relay'
 
@@ -177,7 +233,7 @@ export function bandingFinalis(a, b, isPadang = false) {
  *   wildcardDilangkau — Best Time > 0 tapi ada atlet Kddk sahaja (tak layak wildcard)
  */
 export function infoWildcardTanpaMasa(heats, acara, finalSetup, fasa = 'toFinal') {
-  const { bestTime } = getFinalistSetup(acara, finalSetup, fasa)
+  const { bestTime } = getFinalistSetup(acara, finalSetup, fasa, bilHeatSaringan(heats))
   if (!(bestTime > 0)) return false
   return heats.some(h => !['final', 'terus_final'].includes(h.fasa) && (h.peserta || []).some(p =>
     !['DNS', 'DNF', 'DQ'].includes(p.status) && !(Number(p.keputusan) > 0) && Number(p.kedudukan) > 0))

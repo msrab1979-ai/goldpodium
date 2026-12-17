@@ -39,6 +39,7 @@ let acara = (await getDocs(collection(db, `${base}/acara`))).docs.map(d => ({ id
 ok(`${docs.length} acara dicipta`, acara.length === docs.length)
 const kat = (await getDoc(doc(db, `${base}/kategori`, 'P11'))).data()
 ok('had ditulis ke kategori (merge, label kekal)', kat.hadAcaraBeregu === 2 && kat.simpananPasukan === 2 && kat.label === 'P-THN5')
+ok('finalSetup.autoStandard dihidupkan', (await getDoc(doc(db, `${base}/tetapan`, 'finalSetup'))).data().autoStandard === true)
 ok('templat diingat', (await getDoc(doc(db, `tenants/${SID}/tetapan`, 'templatAcara'))).data().SR.length === 3)
 let gagalDua = false
 try { await ciptaAcaraPembina({ schoolId: SID, kejId: KEJ, docs, kategoriList: [], hadKategori: {} }) } catch { gagalDua = true }
@@ -48,6 +49,7 @@ console.log('\n2. Tetapan Final + slot sebelum susun')
 const saringan100 = acara.find(a => a.namaAcaraPendek === '100M' && a.kategoriKod === 'L12')
 const sf200 = acara.find(a => a.peringkat === 'separuh_akhir')
 await setDoc(doc(db, `${base}/tetapan`, 'finalSetup'), {
+  autoStandard: true,
   overrideByAcara: { [saringan100.id]: { bestHeat: 3, bestTime: 2 } },
   separuhKeAkhirByAcara: { [sf200.id]: { bestHeat: 2, bestTime: 2 } },
 })
