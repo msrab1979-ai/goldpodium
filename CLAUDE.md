@@ -42,6 +42,40 @@ sukan boleh guna RUMAH MERAH/BIRU dll.
 - Stats/tab jenis disorok bila `jenisValues.length<=1`. User mahu UI SANGAT ringkas
   (tolak versi 3-skrin templat) — satu soalan, satu butang.
 
+## Aliran Acara Pemula P1–P7 (2026-12-17, belum deploy)
+Kajian: `KAJIAN-ACARA-FLOW.md`. Aliran: Kategori → Acara → Jadual → Tetapan Final.
+- **P6** `utils/hadAcaraUtils.js` KONGSI validasi + PP: `acaraIsKumpulan` (relay tanpa
+  `isIndividu` = kumpulan), `hadRelay` = pasukan(`acara.hadAtletPerSekolah`) × (saiz +
+  simpanan) — saiz/simpanan: acara → kategori → 4/0; Terbuka pilih kategori had terbesar.
+  Gate 7 baca tarikh/masa DOC ACARA (koleksi `jadual` kosong). Modal kategori: Pasukan L/P
+  (tak pernah dibaca) dibuang, tambah `simpananPasukan`.
+- **P1** Tetapan Final HANYA di Acara & Jadual; dikunci (`KunciTetapanFinal`) sehingga ada
+  acara bersaringan. Dibuang dari Setup Kategori (`TetapanFinal` masih export dari situ).
+- **P2** `PembinaAcara.jsx` (acara kosong): matriks acara × kumpulan umur, satu tanda =
+  L + P, jantina ikut KATEGORI. Corak admin pilih (tf/sf/qf) → rantaian dicipta serentak.
+  Templat SR/SM boleh ubah, diingat `tetapan/templatAcara`. Acara sendiri campuran /
+  gabung kumpulan → SENTIASA Terbuka (kategori L12 singkir atlet P). Logik tulen
+  `pembinaAcaraUtils.js`; tulis `acaraSimpan.ciptaAcaraPembina` (+ `finalSetup.autoStandard`).
+- **P3** tab Jadual `SusunJadual.jsx`: tarikh/hari + mula + minit → masa automatik; slot
+  sebaris `jadualKhas` (+ medan `minit`); tulis `acara.masaJangka`. Nombor ikut susunan
+  (1xx/2xx) HANYA bila tiada pendaftaran/heat/koleksi `jadual` — `simpanJadual` tulis baharu
+  dulu, padam lama kemudian, selaras `parentAcaraId`/`finalDijanaKe`/kunci `finalSetup`.
+- **P5** `acara.kuotaJantina {L,P}`: individu MAKS setiap sekolah (GATE_KUOTA + modal/inline
+  PP); relay SEKURANG-KURANGNYA setiap pasukan. Tiada medan = bebas.
+- **P4** `finalistUtils.standardKelayakan(nHeat, sasaran)`: teratas = (sasaran−2)÷heat,
+  baki masa terbaik (= jadual MSSD 8 lorong). Aktif bila `finalSetup.autoStandard`;
+  keutamaan: override manual > auto > kategori > 1+3. QF→SF sasaran = heat SF × lorong,
+  `finalSetup.bilHeatSFByAcara` (lalai 2) > waConfig. `getFinalistSetup(..., nHeat)` —
+  panggil dgn `bilHeatSaringan(heats)`; `denganBilHeatSF` selaras seeding. Simpan Tetapan
+  Final guna `mergeFields` (kunci dibuang benar-benar hilang).
+- **P7** `kej.pakaiBib === false` → PP tak isi BIB (`bibUtils.bibSeterusnya` jana dalaman),
+  start list PDF buang lajur BIB (`buangLajurBib`). noBib KEKAL kunci dalaman.
+  Belum: sorok BIB di skrin pencatat / SchoolLanding / CetakKeputusan / slip hadiah.
+- **Belum dibina:** pingat asing (L/P/tahun) untuk acara Terbuka gabungan.
+- Ujian: test-had-acara 26 · test-pembina-acara 28 · test-jadual 12 · test-final-auto 26 ·
+  test-bib 10 · test-acara-simpan-e2e 18 (emulator, rules terbuka di luar repo).
+- Bug lama dibaiki: `QuickJanaModal` (StartList) crash — `kategoriList` tidak dihantar.
+
 ## Stack
 - React + Vite + TailwindCSS
 - Firebase Firestore (multi-tenant: `tenants/{schoolId}/...`)
