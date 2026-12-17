@@ -25,6 +25,7 @@ import { useAuth } from '../../context/AuthContext'
 import { withPortalView } from '../../hooks/useSchoolId'
 import { validasiPendaftaran } from '../../utils/validasiPendaftaran'
 import { kiraKategori, senaraiKategoriLayak, padanJantina, warnaBadgeKategori } from '../../utils/kategoriUtils'
+import { acaraIsKumpulan, hadRelay, sahSaizPasukan, teksSaizPasukan } from '../../utils/hadAcaraUtils'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 
@@ -39,7 +40,7 @@ const inputCls = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm ' +
 
 // Kira kuota Gate 1 dari data tempatan (pendaftaranList + acaraList + kategoriList).
 // Tiada Firestore call — guna data yang dah diload dalam state.
-// Logik sama dengan gate1_hadAcaraAtlet: guna isIndividu field (bukan jenisAcara).
+// Logik sama dengan gate1_hadAcaraAtlet: acaraIsKumpulan (relay lama tanpa isIndividu = kumpulan).
 // Return: { penuh: bool, semasa: number, had: number, namaAcara: string[] }
 function kiraKuotaAtletLocal(noKP, isAcaraBaruIndividu, tarikhLahir, jantina, tahunKej, pendaftaranList, allAcaraList, kategoriList) {
   const katAtlet = kiraKategori(tarikhLahir, jantina, tahunKej, kategoriList)
@@ -61,8 +62,7 @@ function kiraKuotaAtletLocal(noKP, isAcaraBaruIndividu, tarikhLahir, jantina, ta
   semuaAcaraIds.forEach(id => {
     const acaraDoc = allAcaraList.find(a => a.id === id)
     if (!acaraDoc) return
-    // Ikut gate1: isIndividu === false → beregu, selain itu → individu
-    if (acaraDoc.isIndividu === false) {
+    if (acaraIsKumpulan(acaraDoc)) {
       bilanganBeregu++
       namaBeregu.push(acaraDoc.namaAcara || id)
     } else {
@@ -197,19 +197,8 @@ async function downloadTemplateDaftar(bibPrefix = '', bibFormat = 3, acaraList =
 
 // ─── Sub-Components ───────────────────────────────────────────────────────────
 
-// Untuk relay Terbuka, kategoriKod='TERBUKA' tiada match dalam kategoriList.
-// Ambil katObj mana-mana — saizPasukan & hadPasukan sama untuk semua kat.
-function resolveKatRelay(acara, kategoriList) {
-  return kategoriList.find(k => (k.kod || k.id) === acara.kategoriKod)
-    || (acara.jenisAcara === 'relay' ? kategoriList[0] : null)
-}
-
-function hadRelayInfo(acara, kategoriList) {
-  const katObj  = resolveKatRelay(acara, kategoriList)
-  const saiz    = Number(katObj?.saizPasukan) || 4
-  const had     = Number(acara.hadAtletPerSekolah) || 1  // bilangan pasukan — set oleh admin
-  return { saiz, had, total: saiz * had }
-}
+// Relay: { saiz, simpanan, had (pasukan), total } — hadAcaraUtils.hadRelay
+const hadRelayInfo = hadRelay
 
 function Tip({ text, children }) {
   return (
@@ -949,8 +938,8 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
     if (isRelayAcara && pasukanAvail.length === 0) {
       return setErr(`Had ${PASUKAN_LABELS.length} pasukan sudah penuh.`)
     }
-    if (isRelayAcara && selected.length !== relayInfo.saiz) {
-      return setErr(`Relay mesti tepat ${relayInfo.saiz} atlet. Pilih ${relayInfo.saiz} atlet untuk Pasukan ${pasukanPilih}.`)
+    if (isRelayAcara && !sahSaizPasukan(selected.length, relayInfo)) {
+      return setErr(`Relay perlu ${teksSaizPasukan(relayInfo)} atlet. Pilih ${teksSaizPasukan(relayInfo)} atlet untuk Pasukan ${pasukanPilih}.`)
     }
     if (selected.length === 0) return setErr('Pilih sekurang-kurangnya seorang atlet.')
 
@@ -1146,12 +1135,12 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
           ) : (
             <div className="space-y-1.5">
               <p className="text-[10px] text-gray-400 uppercase tracking-widest font-bold mb-2">
-                {isRelayAcara ? `Pilih ${relayInfo.saiz} Atlet — Pasukan ${pasukanPilih} (${selected.length}/${relayInfo.saiz})` : `Pilih Atlet (${atletLayak.length} layak)`}
+                {isRelayAcara ? `Pilih ${teksSaizPasukan(relayInfo)} Atlet — Pasukan ${pasukanPilih} (${selected.length}/${relayInfo.saiz + relayInfo.simpanan})` : `Pilih Atlet (${atletLayak.length} layak)`}
               </p>
               {atletLayak.map(a => {
                 const katKira = isAcaraTerbuka ? null : (kiraKategori(a.tarikhLahir, a.jantina, tahunKej, kategoriList) || a.kategoriKod)
                 const isSelected  = selected.includes(a.noKP)
-                const maxPilih    = isRelayAcara ? relayInfo.saiz : slotBaki
+                const maxPilih    = isRelayAcara ? relayInfo.saiz + relayInfo.simpanan : slotBaki
                 const willExceed  = !isSelected && selected.length >= maxPilih
                 return (
                   <button key={a.noKP} type="button"
@@ -2065,8 +2054,8 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                   const slotBaki2 = isRelayAcara2
                     ? (relayInfo2.had - pasukanSekSet.length)
                     : (hadAcara - pesertaSek.length)
-                  // Relay: max pilih = saizPasukan (bukan total), label pasukan seterusnya
-                  const maxPilihInline = isRelayAcara2 ? (relayInfo2?.saiz || 4) : slotBaki2
+                  // Relay: max pilih = saiz + simpanan satu pasukan (bukan total)
+                  const maxPilihInline = isRelayAcara2 ? relayInfo2.saiz + relayInfo2.simpanan : slotBaki2
 
                   function toggleAtlet(noKP) {
                     setInlineSelected(prev => {
@@ -2078,8 +2067,8 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
 
                   async function handleDaftar() {
                     if (selSet.size === 0) return
-                    if (isRelayAcara2 && selSet.size !== (relayInfo2?.saiz || 4)) {
-                      setInlineErr(p => ({ ...p, [aceraId]: `Relay mesti tepat ${relayInfo2?.saiz || 4} atlet untuk satu pasukan.` }))
+                    if (isRelayAcara2 && !sahSaizPasukan(selSet.size, relayInfo2)) {
+                      setInlineErr(p => ({ ...p, [aceraId]: `Relay perlu ${teksSaizPasukan(relayInfo2)} atlet untuk satu pasukan.` }))
                       return
                     }
                     setInlineSaving(p => ({ ...p, [aceraId]: true }))
@@ -2125,14 +2114,11 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
 
                       const counterRef = doc(db, 'tenants', schoolId, 'pendaftaran_counter', `${kejohanan.id}_${atletSekolah[0]?.kodSekolah || bibPfx}`)
 
-                      // Kira had acara (Gate 2) — relay: hadAtletPerSekolah = pasukan × saizPasukan
+                      // Kira had acara (Gate 2) — relay: pasukan × (saiz + simpanan), sama seperti validasi
                       const hadPasukan = acara.hadAtletPerSekolah ?? 2
-                      const saizPasukan = isRelayAcara2
-                        ? (kategoriList.find(k => (k.kod || k.id) === acara.kategoriKod)?.saizPasukan || 4)
-                        : 1
-                      const hadAcara = isRelayAcara2 ? hadPasukan * saizPasukan : hadPasukan
+                      const hadAcara = isRelayAcara2 ? relayInfo2.total : hadPasukan
                       let bilanganAcara = pendSnap.docs.filter(d => (d.data().acaraIds || []).includes(aceraId) && d.data().kodSekolah === kodSekolah).length
-                      const acaraBaruIsIndividu = acara.isIndividu ?? (acara.jenisAcara !== 'relay')
+                      const acaraBaruIsIndividu = !acaraIsKumpulan(acara)
 
                       // Untuk relay: kira pasukan sedia dari pendSnap (fresh), bukan pesertaSek (stale)
                       const pasukanSediaFresh = isRelayAcara2
@@ -2212,7 +2198,7 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                         semuaAcaraIds.forEach(id => {
                           const aDoc = acaraList.find(a => a.id === id)
                           if (!aDoc) return
-                          if (aDoc.isIndividu === false) bilanganBeregu++
+                          if (acaraIsKumpulan(aDoc)) bilanganBeregu++
                           else bilanganIndividu++
                         })
                         const semasa1 = acaraBaruIsIndividu ? bilanganIndividu : bilanganBeregu
@@ -2353,7 +2339,7 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">
                                 {isRelayAcara2
                                   ? pasukanSediaTambah
-                                    ? `Daftar Pasukan ${pasukanSediaTambah} — Pilih ${relayInfo2?.saiz || 4} Atlet (${selSet.size}/${relayInfo2?.saiz || 4})`
+                                    ? `Daftar Pasukan ${pasukanSediaTambah} — Pilih ${teksSaizPasukan(relayInfo2)} Atlet (${selSet.size}/${relayInfo2.saiz + relayInfo2.simpanan})`
                                     : `Had ${PASUKAN_LABELS.length} pasukan sudah penuh`
                                   : 'Pilih Atlet'}
                               </p>
@@ -2362,7 +2348,7 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                                   const kat = isAcaraTerbuka2 ? null : kiraKategori(a.tarikhLahir, a.jantina, tahunKej, kategoriList)
                                   const isChosen   = selSet.has(a.noKP)
                                   const willExceed = !isChosen && selSet.size >= maxPilihInline
-                                  const isAcaraBaruIndividu = acara.isIndividu ?? (acara.jenisAcara !== 'relay')
+                                  const isAcaraBaruIndividu = !acaraIsKumpulan(acara)
                                   const kuota = kiraKuotaAtletLocal(a.noKP, isAcaraBaruIndividu, a.tarikhLahir, a.jantina, tahunKej, pendaftaranList, acaraList, kategoriList)
                                   const kuotaPenuh = kuota.penuh && !isChosen
                                   const isDisabled = willExceed || kuotaPenuh

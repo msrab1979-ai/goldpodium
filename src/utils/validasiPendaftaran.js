@@ -30,7 +30,7 @@
  *   Duplikasi: semak pendaftaran wujud untuk kombinasi ini.
  *
  * GATE 7 — key: noKP + jadualId
- *   Sumber: jadual/{aceraId} — semak masa bertindih dengan acara sedia ada.
+ *   Sumber: doc acara (tarikhAcara + masa), overlay jadual/{aceraId} jika wujud.
  *
  * GATE 8 — key: aceraId + kejohananId
  *   Semak sama ada heat sudah dijana — jika ya, pendaftaran ditutup.
@@ -42,6 +42,7 @@
 
 import { db } from '../firebase/config'
 import { senaraiKategoriLayak } from './kategoriUtils'
+import { acaraIsKumpulan, hadRelay } from './hadAcaraUtils'
 import {
   collection, query, where,
   getDocs, getDoc, doc, getCountFromServer,
@@ -96,7 +97,7 @@ function tambahMinit(masa, minit) {
 //
 // Had baca dari KATEGORI ATLET (bukan kategori acara).
 // Kiraan merentas SEMUA acara yang didaftar — guna isIndividu untuk bezakan.
-// isIndividu=true → individu, isIndividu=false → berpasukan, undefined → individu (fallback).
+// isIndividu=true → individu, isIndividu=false → berpasukan, undefined → relay=berpasukan (acaraIsKumpulan).
 //
 // Ini memastikan acara OPEN dikira dalam had atlet yang sama.
 
@@ -153,7 +154,7 @@ async function gate1_hadAcaraAtlet(schoolId, noKP, kejohananId, acaraBaruIsIndiv
   let bilanganBeregu   = 0
   acaraDocs.forEach(d => {
     if (!d.exists()) return
-    if (d.data().isIndividu === false) {
+    if (acaraIsKumpulan(d.data())) {
       bilanganBeregu++
     } else {
       bilanganIndividu++
@@ -191,20 +192,13 @@ async function gate2_hadAtletSekolah(schoolId, kodSekolah, aceraId, kejohananId)
   const acaraDoc = await getDoc(acaraPath(schoolId, kejohananId, aceraId))
   const aData = acaraDoc.exists() ? acaraDoc.data() : {}
 
-  // Relay: hadAtletPerSekolah = bilangan PASUKAN yang dibenar (set oleh admin dalam AcaraSetup)
-  // had atlet = hadAtletPerSekolah (pasukan) × saizPasukan (atlet/pasukan dari KategoriSetup)
-  // Relay Terbuka: kategoriKod='TERBUKA' — ambil saizPasukan dari katObj mana-mana
+  // Relay: hadAtletPerSekolah = bilangan PASUKAN; had atlet = pasukan × (saiz + simpanan)
+  // — hadRelay() (hadAcaraUtils). Relay Terbuka pilih kategori dari kategoriTerbuka.
   let hadPerSekolah = aData.hadAtletPerSekolah ?? 2
   if (aData.jenisAcara === 'relay') {
     const katSnap = await getDocs(katCol(schoolId, kejohananId))
-    const katDoc = aData.kategoriKod && aData.kategoriKod !== 'TERBUKA'
-      ? katSnap.docs.find(d => d.id === aData.kategoriKod)
-      : katSnap.docs[0]
-    if (katDoc) {
-      const saizPasukan = Number(katDoc.data().saizPasukan) || 4
-      const hadPasukan  = Number(aData.hadAtletPerSekolah) || 1
-      hadPerSekolah = saizPasukan * hadPasukan
-    }
+    const kategoriList = katSnap.docs.map(d => ({ kod: d.id, ...d.data() }))
+    hadPerSekolah = hadRelay(aData, kategoriList).total
   }
 
   // Semak bilangan atlet yang sudah daftar acara ini
@@ -387,21 +381,37 @@ async function gate6_duplikasi(schoolId, noKP, aceraId, kejohananId) {
 
 // ─── GATE 7 — Konflik Jadual ──────────────────────────────────────────────────
 //
-// GP: jadual acara disimpan dalam tenants/{schoolId}/kejohanan/{kejId}/jadual/{aceraId}
+// GP: SUMBER UTAMA = doc acara (tarikhAcara + masa). Koleksi `jadual` kosong untuk
+// tenant GP — dulu gate ini baca `jadual` sahaja, jadi konflik TIDAK pernah dikesan.
+// Doc `jadual/{aceraId}` (tenant lama) di-overlay jika wujud — nilai di situ menang.
 // Warn sahaja — tidak sekat pendaftaran.
 
+const MASA_JANGKA_LALAI = 20  // minit — acara tiada masaJangka
+
+async function bacaJadualAcara(schoolId, kejId, acaraId) {
+  const [aSnap, jSnap] = await Promise.all([
+    getDoc(acaraPath(schoolId, kejId, acaraId)),
+    getDoc(jadualPath(schoolId, kejId, acaraId)).catch(() => null),
+  ])
+  const a = aSnap.exists() ? aSnap.data() : {}
+  const j = jSnap?.exists() ? jSnap.data() : {}
+  return {
+    tarikhAcara:  j.tarikhAcara  || a.tarikhAcara || '',
+    masaMula:     j.masaMula     || a.masa        || '',
+    masaJangka:   Number(j.masaJangka || a.masaJangka) || MASA_JANGKA_LALAI,
+    statusJadual: j.statusJadual || '',
+    namaAcara:    j.namaAcara    || a.namaAcara   || acaraId,
+  }
+}
+
 async function gate7_konflikJadual(schoolId, noKP, aceraId, kejohananId) {
-  const jadualBaruDoc = await getDoc(jadualPath(schoolId, kejohananId, aceraId))
-
-  if (!jadualBaruDoc.exists()) return { valid: true }
-
-  const jadualBaru = jadualBaruDoc.data()
+  const jadualBaru = await bacaJadualAcara(schoolId, kejohananId, aceraId)
   if (!jadualBaru.tarikhAcara || !jadualBaru.masaMula) return { valid: true }
   if (jadualBaru.statusJadual === 'batal') return { valid: true }
 
   const startBaru = masaKeMinit(jadualBaru.masaMula)
   if (startBaru === null) return { valid: true }
-  const endBaru = startBaru + (jadualBaru.masaJangka || 60)
+  const endBaru = startBaru + jadualBaru.masaJangka
 
   const pendSnap = await getDocs(
     query(pendCol(schoolId, kejohananId), where('noKP', '==', noKP))
@@ -412,26 +422,23 @@ async function gate7_konflikJadual(schoolId, noKP, aceraId, kejohananId) {
 
   if (semuaAceraIds.length === 0) return { valid: true }
 
-  const jadualSediaDocs = await Promise.all(
-    semuaAceraIds.map(id => getDoc(jadualPath(schoolId, kejohananId, id)))
+  const jadualSedia = await Promise.all(
+    semuaAceraIds.map(id => bacaJadualAcara(schoolId, kejohananId, id))
   )
 
-  for (let i = 0; i < jadualSediaDocs.length; i++) {
-    const jDoc = jadualSediaDocs[i]
-    if (!jDoc.exists()) continue
-
-    const j = jDoc.data()
+  for (let i = 0; i < jadualSedia.length; i++) {
+    const j = jadualSedia[i]
     if (!j.tarikhAcara || j.tarikhAcara !== jadualBaru.tarikhAcara) continue
     if (j.statusJadual === 'batal') continue
     if (semuaAceraIds[i] === aceraId) continue
 
     const startSedia = masaKeMinit(j.masaMula)
     if (startSedia === null) continue
-    const endSedia = startSedia + (j.masaJangka || 60)
+    const endSedia = startSedia + j.masaJangka
 
     if (startBaru < endSedia && endBaru > startSedia) {
-      const namaAcaraSedia = j.namaAcara || semuaAceraIds[i]
-      const masaKonflik = `${j.masaMula}–${tambahMinit(j.masaMula, j.masaJangka || 60)}`
+      const namaAcaraSedia = j.namaAcara
+      const masaKonflik = `${j.masaMula}–${tambahMinit(j.masaMula, j.masaJangka)}`
       return {
         valid: true,
         warning: `Amaran: Konflik jadual dengan "${namaAcaraSedia}" ` +
@@ -503,7 +510,7 @@ export async function validasiPendaftaran({
   // GATE 1 — Had acara per atlet (individu + berkumpulan)
   const acaraBaruDoc = await getDoc(acaraPath(schoolId, kejohananId, aceraId))
   const acaraBaruData = acaraBaruDoc.exists() ? acaraBaruDoc.data() : {}
-  const acaraBaruIsIndividu = acaraBaruData.isIndividu ?? (acaraBaruData.jenisAcara !== 'relay')
+  const acaraBaruIsIndividu = !acaraIsKumpulan(acaraBaruData)
 
   // GATE TERBUKA — semak kategori atlet layak untuk acara terbuka
   // kategoriTerbuka: [] = terbuka semua kat (tiada sekatan kat)

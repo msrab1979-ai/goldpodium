@@ -29,7 +29,7 @@ const EMPTY_FORM = {
   umurHad: '', umurMin: '',
   hadAtletL: 15, hadAtletP: 15,
   hadAcaraIndividu: 3, hadAcaraBeregu: 2,
-  hadPasukanL: 1, hadPasukanP: 1, saizPasukan: 4,
+  hadPasukanL: 1, hadPasukanP: 1, saizPasukan: 4, simpananPasukan: 0,
   warna: '#1d4ed8', urutan: 99,
   catatan: '', isAktif: true,
 }
@@ -76,40 +76,6 @@ function FormField({ label, hint, children, required }) {
     </div>
   )
 }
-
-function DualField({ labelL, labelP, valL, valP, onL, onP, suffix = '', hint }) {
-  return (
-    <div>
-      {hint && <p className="text-[10px] text-gray-400 mb-1">{hint}</p>}
-      <div className="flex gap-2">
-        <div className="flex-1">
-          <div className="flex items-center gap-1.5 mb-1">
-            <span className="w-4 h-4 rounded-full bg-blue-100 text-[8px] font-black text-blue-700 flex items-center justify-center">L</span>
-            <span className="text-[10px] text-gray-500">{labelL}</span>
-          </div>
-          <div className="relative">
-            <input type="number" min={0} value={valL} onChange={e => onL(e.target.value)}
-              className={inputCls + ' pr-10'} />
-            {suffix && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-gray-400">{suffix}</span>}
-          </div>
-        </div>
-        <div className="flex-1">
-          <div className="flex items-center gap-1.5 mb-1">
-            <span className="w-4 h-4 rounded-full bg-pink-100 text-[8px] font-black text-pink-700 flex items-center justify-center">P</span>
-            <span className="text-[10px] text-gray-500">{labelP}</span>
-          </div>
-          <div className="relative">
-            <input type="number" min={0} value={valP} onChange={e => onP(e.target.value)}
-              className={inputCls + ' pr-10'} />
-            {suffix && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-gray-400">{suffix}</span>}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ─── KategoriTable ────────────────────────────────────────────────────────────
 
 function KategoriTable({ items, tahun, onEdit, onDelete, onToggle }) {
   return (
@@ -254,6 +220,7 @@ function KategoriModal({ mode, initial, onClose, onSaved, allKod, tahun, jenisLi
         hadPasukanL:  Number(form.hadPasukanL)  || 1,
         hadPasukanP:  Number(form.hadPasukanP)  || 1,
         saizPasukan:  Number(form.saizPasukan)  || 4,
+        simpananPasukan: Math.max(0, Number(form.simpananPasukan) || 0),
         warna: form.warna || '#1d4ed8',
         urutan: Number(form.urutan) || 99,
         catatan: form.catatan || '',
@@ -428,22 +395,20 @@ function KategoriModal({ mode, initial, onClose, onSaved, allKod, tahun, jenisLi
           {/* ── BAHAGIAN 5: Pasukan Berkumpulan Per Sekolah ── */}
           <div>
             <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1 pb-1 border-b border-gray-100">
-              4 — Pasukan Berkumpulan Per Sekolah
+              4 — Saiz Pasukan Relay
             </p>
             <p className="text-[10px] text-gray-400 mb-3">
-              Berapa pasukan relay boleh dihantar per sekolah bagi setiap acara berkumpulan.
-              Standard = 1 pasukan. Saiz pasukan biasanya 4 atlet (4×100m / 4×400m).
+              Bilangan pasukan setiap sekolah ditetapkan dalam setiap acara relay (Acara &amp; Jadual).
+              Saiz pasukan biasanya 4 atlet (4×100m / 4×400m).
             </p>
-            <div className="space-y-3">
-              <DualField
-                labelL="Pasukan Lelaki" labelP="Pasukan Perempuan"
-                valL={form.hadPasukanL} valP={form.hadPasukanP}
-                onL={v => set('hadPasukanL', v)} onP={v => set('hadPasukanP', v)}
-                suffix="pskmn"
-              />
-              <FormField label="Saiz Pasukan (atlet per pasukan)" hint="4 untuk 4×100m / 4×400m">
+            <div className="grid grid-cols-2 gap-3">
+              <FormField label="Atlet Berlari" hint="4 untuk 4×100m / 4×400m">
                 <input type="number" min={2} max={8} value={form.saizPasukan}
                   onChange={e => set('saizPasukan', e.target.value)} className={inputCls} />
+              </FormField>
+              <FormField label="Simpanan" hint="0 = tiada pemain simpanan">
+                <input type="number" min={0} max={4} value={form.simpananPasukan ?? 0}
+                  onChange={e => set('simpananPasukan', e.target.value)} className={inputCls} />
               </FormField>
             </div>
           </div>
