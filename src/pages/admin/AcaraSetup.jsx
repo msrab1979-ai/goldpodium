@@ -28,6 +28,14 @@ import { rollbackPostRasmi } from '../../utils/postRasmiUtils'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { TetapanFinal } from './KategoriSetup'
+import {
+  jenisDariNama as detectJenisFromNama,
+  windDariNama as detectWindFromNama,
+  jenisLorongDariNama as detectJenisLorongFromNama,
+} from '../../utils/pembinaAcaraUtils'
+import { bacaModTenant, MOD_RUMAH } from '../../utils/modTenant'
+import PembinaAcara from './PembinaAcara'
+import SusunJadual from './SusunJadual'
 
 // ─── Gold Podium helpers ──────────────────────────────────────────────────────
 
@@ -171,30 +179,7 @@ function Tip({ text, children }) {
   )
 }
 
-// ─── Auto-detect helpers ──────────────────────────────────────────────────────
-
-function detectJenisFromNama(nama) {
-  const n = nama.toLowerCase()
-  if (/\d\s*x\s*\d|4\s*x/.test(n)) return 'relay'
-  if (/jalan kaki|3000|5000|1500|800/.test(n)) return 'mass_start'
-  if (/lompat jauh|lompat kijang|lompat tinggi/.test(n)) return 'padang_lompat'
-  if (/lontar|lempar|rejam|peluru|cakera|lembing/.test(n)) return 'padang_balin'
-  return 'lorong'
-}
-
-/** Auto-detect jenisLorong dari nama acara */
-function detectJenisLorongFromNama(nama) {
-  const n = (nama || '').toLowerCase()
-  // Relay semua selekoh — start stagger (4x100m, 4x200m, 4x400m)
-  if (/\d\s*x\s*\d|relay/.test(n)) return 'selekoh'
-  if (/\b200\s*m/.test(n)) return 'dua_ratus'
-  if (/\b400|\b800|\b1500|\b3000|\b5000/.test(n)) return 'selekoh'
-  return 'lurus' // 100m, 100mH, 110mH
-}
-function detectWindFromNama(nama) {
-  const n = nama.toLowerCase()
-  return /100\s*m|200\s*m|lompat jauh|lompat kijang/.test(n)
-}
+// Auto-detect jenis / angin / jenisLorong dari nama — kongsi dengan Pembina Acara (pembinaAcaraUtils)
 
 // ─── HariHeader — header hari dengan inline tukar tarikh ─────────────────────
 
@@ -3333,6 +3318,13 @@ export default function AcaraSetup() {
   const [activeTab, setActiveTab]         = useState('setup') // 'setup' | 'semak'
 
   // Inline add row per hari
+  // Pembina Acara — muncul bila acara kosong (selepas muat pertama selesai)
+  const [acaraDimuat, setAcaraDimuat]     = useState(false)
+  const [manualAcara, setManualAcara]     = useState(false)
+  const [baruCipta, setBaruCipta]         = useState(0)
+  const [modRumah, setModRumah]           = useState(false)
+  useEffect(() => { bacaModTenant(schoolId).then(m => setModRumah(m === MOD_RUMAH)) }, [schoolId])
+
   const [addingHari, setAddingHari]       = useState(null) // tarikhAcara string
   const [extraHari, setExtraHari]         = useState([])   // tarikh[] — hari baru kosong
   const [newHariInput, setNewHariInput]   = useState('')
@@ -3368,7 +3360,7 @@ export default function AcaraSetup() {
         return na - nb
       })
       setAcaraList(list)
-    } catch { setAcaraList([]) } finally { setLoading(false) }
+    } catch { setAcaraList([]) } finally { setLoading(false); setAcaraDimuat(true) }
   }, [schoolId, kejId, fetchKategori])
 
   useEffect(() => { fetchAcara() }, [fetchAcara])
@@ -3504,6 +3496,7 @@ export default function AcaraSetup() {
 
   // Derive dari kategoriList (semua kategori dikonfigur) bukan dari acara
   const katOptions = kategoriList.map(k => k.kod).filter(Boolean)
+  const tunjukPembina = acaraDimuat && !loading && acaraList.length === 0 && kategoriList.length > 0 && !manualAcara
 
   // Stats
   const stats = {
@@ -3554,9 +3547,10 @@ export default function AcaraSetup() {
         <div className="flex rounded-xl border border-gray-200 overflow-hidden text-xs bg-white w-fit shadow-sm">
           {[
             { key: 'setup', label: 'Urus Acara' },
+            { key: 'jadual', label: 'Jadual' },
+            { key: 'final', label: 'Tetapan Final' },
             { key: 'semak', label: 'Semak Acara' },
             { key: 'slot',  label: 'Slot Khas' },
-            { key: 'final', label: 'Tetapan Final' },
             { key: 'lorong', label: 'Setup Lorong dan Heat' },
           ].map(t => (
             <button key={t.key} onClick={() => setActiveTab(t.key)}
@@ -3613,6 +3607,11 @@ export default function AcaraSetup() {
         </div>
       )}
 
+      {/* Tab: Jadual — susun tarikh/masa automatik (doc acara + jadualKhas) */}
+      {selectedKej && activeTab === 'jadual' && (
+        <SusunJadual schoolId={schoolId} kejId={kejId} acaraList={acaraList} onSaved={fetchAcara} />
+      )}
+
       {/* Tab: Tetapan Final — dikunci sampai ada acara bersaringan */}
       {selectedKej && activeTab === 'final' && (
         acaraList.some(a => PERINGKAT_SARINGAN.includes(a.peringkat))
@@ -3627,7 +3626,27 @@ export default function AcaraSetup() {
         <WaConfigPanel schoolId={schoolId} kejId={kejId} />
       )}
 
-      {selectedKej && activeTab === 'setup' && (
+      {selectedKej && activeTab === 'setup' && tunjukPembina && (
+        <PembinaAcara schoolId={schoolId} kejId={kejId} kategoriList={kategoriList}
+          kejDefaultLorong={kejDefaultLorong} modRumah={modRumah}
+          onSiap={n => { setBaruCipta(n); fetchAcara() }}
+          onManual={() => setManualAcara(true)} />
+      )}
+
+      {selectedKej && activeTab === 'setup' && !tunjukPembina && baruCipta > 0 && (
+        <div className="bg-green-50 border border-green-200 rounded-xl px-5 py-4 flex flex-wrap items-center gap-4">
+          <svg className="w-8 h-8 text-green-700 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" /><path strokeLinecap="round" strokeLinejoin="round" d="M7.5 12.5l3 3 6-6.5" />
+          </svg>
+          <p className="flex-1 min-w-[200px] text-base font-bold text-green-900">{baruCipta} acara siap</p>
+          <button onClick={() => setActiveTab('jadual')}
+            className="px-5 py-3 bg-[#003399] hover:bg-[#002277] text-white text-sm font-bold rounded-xl">
+            Seterusnya: Susun Jadual →
+          </button>
+        </div>
+      )}
+
+      {selectedKej && activeTab === 'setup' && !tunjukPembina && (
         <>
           {/* Padam Semua Acara */}
           <div className="flex justify-end mb-2">

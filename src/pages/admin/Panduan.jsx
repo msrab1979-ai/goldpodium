@@ -112,9 +112,9 @@ const LANGKAH = {
     {
       no: '4',
       tajuk: 'Setup Acara',
-      penerangan: 'Senaraikan semua acara — 100m, Lompat Jauh, 4×100m dan lain-lain.',
+      penerangan: 'Tanda acara untuk setiap tahun/kategori dalam satu skrin, kemudian susun jadual.',
       lokasi: 'Pengurusan → Acara & Jadual',
-      cara: ['Klik "+ Tambah Acara"', 'Pilih jantina, kategori dan jenis peringkat (Saringan / Terus Final)', 'Bilangan lorong auto ikut tetapan kejohanan (4–8) — boleh ubah per acara jika perlu'],
+      cara: ['Tab Urus Acara: tanda acara (satu tanda = lelaki + perempuan), pilih corak (Terus Final / Saringan)', 'Tekan "Cipta Acara" — final dicipta automatik', 'Tab Jadual: pilih tarikh, masa mula dan minit setiap acara → Simpan Jadual'],
       visual: 'senarai',
       kejPath: 'acara',
       label: 'Pergi ke Acara',

@@ -1,0 +1,68 @@
+// Ujian P2 — pembinaAcaraUtils (node test-pembina-acara.mjs)
+import { kumpulanKategori, kunciPasangan, labelKumpulan, binaDocAcara, templatUntuk, jenisDariNama } from './src/utils/pembinaAcaraUtils.js'
+import { jantinaKategori, senaraiKategoriLayak } from './src/utils/kategoriUtils.js'
+
+let lulus = 0, gagal = 0
+const t = (n, c) => { c ? lulus++ : (gagal++, console.log('GAGAL:', n)) }
+
+const rumah = [6, 5].flatMap(th => ['L', 'P'].map(j => ({ kod: `${j}${th + 6}`, label: `${j}-THN${th}`, nama: `x`, umurHad: th + 6, jenisSekolah: 'RUMAH SUKAN' })))
+const mssd = [12, 15].flatMap(u => ['L', 'P'].map(j => ({ kod: `${j}${u}`, label: '', umurHad: u })))
+const ppki = [{ kod: 'BDL12', umurHad: 12 }, { kod: 'BDP12', umurHad: 12 }]
+
+t('kunci L12→12', kunciPasangan({ kod: 'L12' }) === '12' && kunciPasangan({ kod: 'P12' }) === '12')
+t('kunci rumah label L-THN6 (kod L12) → 12', kunciPasangan(rumah[0]) === '12')
+t('kunci PPKI BDL12/BDP12 → BD12', kunciPasangan(ppki[0]) === 'BD12' && kunciPasangan(ppki[1]) === 'BD12')
+t('kunci L-THN6 kod', kunciPasangan({ kod: 'L-THN6' }) === 'THN6')
+t('label 12 → B12, THN6 → Thn 6', labelKumpulan('12') === 'B12' && labelKumpulan('THN6') === 'Thn 6')
+
+const gR = kumpulanKategori(rumah)
+t('rumah 2 kumpulan, tertua dulu', gR.length === 2 && gR[0].umurHad === 12 && gR[0].L.kod === 'L12' && gR[0].P.kod === 'P12')
+const gM = kumpulanKategori(mssd)
+t('mssd 2 kumpulan pasangan', gM.length === 2 && gM.every(g => g.L && g.P))
+t('templat SR untuk ≤12, SM untuk ≥13', templatUntuk(gR) === 'SR' && templatUntuk(kumpulanKategori(mssd.filter(k => k.umurHad === 15))) === 'SM')
+t('jenis dari nama', jenisDariNama('4 x 100M') === 'relay' && jenisDariNama('Lontar Bola') === 'padang_balin' && jenisDariNama('80M') === 'lorong' && jenisDariNama('1500M') === 'mass_start')
+
+const had = { atlet: 2, pasukan: 1, saiz: 4, simpanan: 2 }
+const docs = binaDocAcara({
+  kumpulan: gM, had, kejDefaultLorong: 6,
+  baris: [
+    { nama: '100M', corak: 'sf', tanda: ['12', '15'] },
+    { nama: '4 x 100M', corak: 'tf', tanda: ['12'] },
+    { nama: 'Lompat Jauh', corak: 'qf', tanda: ['15'] },
+    { nama: '', corak: 'tf', tanda: ['12'] },
+  ],
+  sendiri: [{ nama: '4 x 100M Campuran', jantina: 'C', kumpulan: ['12', '15'], corak: 'tf', kuotaJantina: { L: 2, P: 2 } }],
+})
+const by = id => docs.find(d => d.id === id)?.data
+// utama: 100M x4 (101-104), relay x2 (105-106), LJ x2 (107-108), campuran 109 → SF 110-111 → final 112-117
+t('jumlah doc 17', docs.length === 17)
+t('nombor bermula 101, unik', docs[0].id === '101' && new Set(docs.map(d => d.id)).size === docs.length)
+t('jantina ikut kategori', by('101').jantina === 'L' && by('102').jantina === 'P' && by('101').kategoriKod === 'L15')
+t('jantina tidak bercanggah kategori', docs.filter(d => d.data.kategoriKod !== 'TERBUKA').every(d => jantinaKategori({ kod: d.data.kategoriKod }) === d.data.jantina))
+t('100M saringan_sf', by('101').peringkat === 'saringan_sf' && by('101').adaHeat === true)
+t('relay terus final, kumpulan, had pasukan', by('105').peringkat === 'akhir' && by('105').isIndividu === false && by('105').hadAtletPerSekolah === 1 && by('105').simpananPasukan === 2)
+t('individu had atlet', by('101').hadAtletPerSekolah === 2 && by('101').isIndividu === true && by('101').saizPasukan === undefined)
+t('padang tiada lorong, cubaan 6', by('107').bilanganLorong === null && by('107').bilanganCubaan === 6 && by('107').lokasi === 'Padang A')
+t('lorong ikut kej default', by('101').bilanganLorong === 6)
+const camp = by('109')
+t('campuran = Terbuka, kat L+P semua kumpulan', camp.isTerbuka && camp.kategoriKod === 'TERBUKA' && camp.jantina === 'C' && camp.kategoriTerbuka.join() === 'L12,P12,L15,P15')
+t('campuran simpan kuotaJantina', camp.kuotaJantina.L === 2 && camp.kuotaJantina.P === 2)
+const sf = docs.filter(d => d.data.peringkat === 'separuh_akhir')
+t('LJ qf → 2 SF, parent = QF', sf.length === 2 && sf[0].data.parentAcaraId === '107' && sf[0].data.adaHeat)
+const fin = docs.filter(d => d.data.parentAcaraId && d.data.peringkat === 'akhir')
+t('6 final anak', fin.length === 6)
+t('final 100M parent saringan', fin.some(f => f.data.parentAcaraId === '101'))
+t('final LJ parent SF (bukan QF)', fin.some(f => f.data.parentAcaraId === sf[0].id) && !fin.some(f => f.data.parentAcaraId === '107'))
+t('final adaHeat false', fin.every(f => f.data.adaHeat === false))
+t('LT flag', binaDocAcara({ kumpulan: gM, had, baris: [{ nama: 'Lompat Tinggi', tanda: ['12'] }] })[0].data.isLompatTinggi === true)
+
+// atlet P tidak tersingkir dari acara campuran Terbuka (semak cara PengurusDashboard)
+const katLayakP = senaraiKategoriLayak('2015-05-05', 'P', 2027, mssd).map(k => k.kod)
+t('atlet P layak campuran Terbuka', katLayakP.some(k => camp.kategoriTerbuka.includes(k)))
+
+// sendiri satu kumpulan bukan campuran → acara biasa
+const s1 = binaDocAcara({ kumpulan: gM, had, sendiri: [{ nama: 'Lari Karung', jantina: 'P', kumpulan: ['12'] }] })
+t('sendiri satu kumpulan P = kategori P12 biasa', s1.length === 1 && s1[0].data.kategoriKod === 'P12' && !s1[0].data.isTerbuka)
+
+console.log(`${lulus}/${lulus + gagal} lulus`)
+process.exit(gagal ? 1 : 0)
