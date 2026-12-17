@@ -164,10 +164,25 @@ export function katLabel(kod, kategoriList = []) {
 // Setiap heat → 4 muka surat: Juruhebah | Call Room | Teknikal | Fail
 // Salinan box (X) di header kanan. Kolum berbeza mengikut salinan.
 
+// Buang lajur BIB (kej.pakaiBib === false) — header tepat 'No BIB' / 'No. BIB' sahaja;
+// lajur gabungan (BIB + Pasukan padang teknikal) dibiar. columnStyles dianjak semula.
+export function buangLajurBib(head, body, colStyles = {}) {
+  const idx = (head?.[0] || []).findIndex(h => typeof h === 'string' && /^No\.?\s*BIB$/i.test(h.trim()))
+  if (idx < 0) return { head, body, colStyles }
+  const buang = row => row.filter((_, i) => i !== idx)
+  const gaya = {}
+  Object.entries(colStyles).forEach(([k, v]) => {
+    const i = Number(k)
+    if (i < idx) gaya[i] = v
+    else if (i > idx) gaya[i - 1] = v
+  })
+  return { head: head.map(buang), body: body.map(buang), colStyles: gaya }
+}
+
 export function buatStartListPDFUnified({
   acara, heats, namaKej, jadual, rekodDNK = { D: null, N: null, K: null },
   namaSekolahMap = {}, kategoriList = [], logoKiri = null, logoKanan = null,
-  bibPrefixMap = {}, jumlahHeatTotal = null,
+  bibPrefixMap = {}, jumlahHeatTotal = null, pakaiBib = true,
 }) {
   const isPadang       = ['padang_lompat', 'padang_balin'].includes(acara.jenisAcara)
   const isMass         = acara.jenisAcara === 'mass_start'
@@ -624,6 +639,8 @@ export function buatStartListPDFUnified({
       const dynamicRowH = isPadangBiasaTeknikal && peserta.length > 0
         ? Math.max(9, Math.min(14, tableAvailableH / peserta.length))
         : null
+
+      if (!pakaiBib) ({ head, body, colStyles } = buangLajurBib(head, body, colStyles))
 
       autoTable(pdf, {
         startY: y,

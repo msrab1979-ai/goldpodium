@@ -26,6 +26,7 @@ import { withPortalView } from '../../hooks/useSchoolId'
 import { validasiPendaftaran } from '../../utils/validasiPendaftaran'
 import { kiraKategori, senaraiKategoriLayak, padanJantina, warnaBadgeKategori } from '../../utils/kategoriUtils'
 import { acaraIsKumpulan, hadRelay, sahSaizPasukan, teksSaizPasukan, semakKuotaJantina, teksKuotaJantina } from '../../utils/hadAcaraUtils'
+import { bibSeterusnya, prefixBib } from '../../utils/bibUtils'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 
@@ -246,7 +247,7 @@ function KategoriBadge({ kat, kategoriList = [] }) {
 // ─── Modal: Tambah / Edit Atlet ───────────────────────────────────────────────
 
 function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existingBibs,
-                      myPendaftaran, kejohananId, tahunKej, kategoriList, onClose, onSaved }) {
+                      myPendaftaran, kejohananId, tahunKej, kategoriList, onClose, onSaved, pakaiBib = true }) {
   const isEdit    = mode === 'edit'
   const bibPrefix = (sekolahData?.bibPrefix || '').toUpperCase()
   const bibFormat = Number(sekolahData?.bibFormat) || 3
@@ -282,9 +283,12 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
     setForm(f => ({ ...f, noKP: fmt, tarikhLahir, jantina }))
   }
 
-  const fullNoBib = bibPrefix && bibNum
-    ? bibPrefix + String(bibNum).padStart(bibFormat, '0')
-    : bibNum
+  // Tidak pakai BIB: kekalkan BIB sedia ada (edit) atau jana automatik (tambah)
+  const fullNoBib = !pakaiBib
+    ? (initial?.noBib || bibSeterusnya(existingBibs, prefixBib(sekolahData, kodSekolah), bibFormat, sekolahData?.bibMula || 1))
+    : bibPrefix && bibNum
+      ? bibPrefix + String(bibNum).padStart(bibFormat, '0')
+      : bibNum
 
   const kategoriCalon = senaraiKategoriLayak(form.tarikhLahir, form.jantina, tahunKej, kategoriList)
 
@@ -304,7 +308,7 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
 
     const maxBibNum = Math.pow(10, bibFormat) - 1
     const bibNumInt = parseInt(bibNum, 10)
-    if (bibPrefix && bibNum) {
+    if (pakaiBib && bibPrefix && bibNum) {
       if (isNaN(bibNumInt) || bibNumInt < 1 || bibNumInt > maxBibNum) {
         return setErr(`Nombor Badan melebihi format ${bibFormat} digit. Julat sah: 1–${maxBibNum}.`)
       }
@@ -415,8 +419,8 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
 
           {!warnPending && (
             <>
-              {/* Nombor Badan */}
-              {(() => {
+              {/* Nombor Badan — disorok bila kejohanan tidak pakai BIB (nombor dalaman automatik) */}
+              {pakaiBib && (() => {
                 const maxBibNum = Math.pow(10, bibFormat) - 1
                 const contoh    = bibPrefix
                   ? `${bibPrefix}${String(sekolahData?.bibMula || 1).padStart(bibFormat, '0')}`
@@ -588,7 +592,7 @@ function findCol(headers, field) {
   return headers.find(h => aliases.includes(h.toLowerCase().trim().replace(/\s+/g,' ')))
 }
 
-function ImportAtletModal({ schoolId, kodSekolah, sekolahData, existingBibs, onClose, onSaved }) {
+function ImportAtletModal({ schoolId, kodSekolah, sekolahData, existingBibs, onClose, onSaved, pakaiBib = true }) {
   const [rows,     setRows]     = useState([])
   const [saving,   setSaving]   = useState(false)
   const [fileErr,  setFileErr]  = useState('')
@@ -620,10 +624,14 @@ function ImportAtletModal({ schoolId, kodSekolah, sekolahData, existingBibs, onC
           setFileErr('Kolum wajib tidak dijumpai. Pastikan header ada: noKP, nama, noBib.')
           return
         }
-        if (!colNoBib) {
+        if (!colNoBib && pakaiBib) {
           setFileErr('Kolum "noBib" tidak dijumpai. Sila gunakan templat yang disediakan.')
           return
         }
+        // Tidak pakai BIB: kolum noBib pilihan — kosong = nombor automatik berturutan
+        const bibJana = [...(existingBibs || [])]
+        const pfxJana = prefixBib(sekolahData, kodSekolah)
+        const fmtJana = Number(sekolahData?.bibFormat) || 3
 
         const bibSet  = new Set(existingBibs || [])
         const seenKP  = new Set()
@@ -644,7 +652,11 @@ function ImportAtletModal({ schoolId, kodSekolah, sekolahData, existingBibs, onC
           const nama = String(r[colNama] || '').trim()
           if (!nama) errs.push('Nama kosong')
 
-          const noBib = String(r[colNoBib] || '').trim().toUpperCase()
+          let noBib = String((colNoBib && r[colNoBib]) || '').trim().toUpperCase()
+          if (!noBib && !pakaiBib) {
+            noBib = bibSeterusnya(bibJana, pfxJana, fmtJana, sekolahData?.bibMula || 1)
+            bibJana.push(noBib)
+          }
           if (!noBib) errs.push('No. BIB kosong — wajib diisi')
           else if (bibSet.has(noBib)) errs.push(`No. BIB "${noBib}" sudah digunakan`)
           else if (seenBib.has(noBib)) errs.push(`No. BIB "${noBib}" berganda dalam fail`)
@@ -737,7 +749,9 @@ function ImportAtletModal({ schoolId, kodSekolah, sekolahData, existingBibs, onC
             <div>
               <p className="text-xs font-bold text-blue-800">Langkah 1 — Muat turun templat</p>
               <p className="text-[10px] text-blue-600 mt-1">
-                <strong>3 kolum wajib</strong>: <strong>noKP</strong>, <strong>nama</strong>, <strong>noBib</strong><br/>
+                {pakaiBib
+                  ? <><strong>3 kolum wajib</strong>: <strong>noKP</strong>, <strong>nama</strong>, <strong>noBib</strong><br/></>
+                  : <><strong>2 kolum wajib</strong>: <strong>noKP</strong>, <strong>nama</strong> (noBib tidak perlu — nombor automatik)<br/></>}
                 Jantina &amp; tarikh lahir <strong>auto-detect</strong> dari No. K/P
               </p>
             </div>
@@ -1499,7 +1513,7 @@ function BuangDaftarModal({ atlet, acara, pRec, schoolId, kejohananId, onClose, 
 
 // ─── Tab 1: Urus Atlet ────────────────────────────────────────────────────────
 
-function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, kejohananId, myPendaftaran, onRefreshPend, onRefreshAtlet }) {
+function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, kejohananId, myPendaftaran, onRefreshPend, onRefreshAtlet, pakaiBib = true }) {
   const [atletList,      setAtletList]      = useState([])
   const [loading,        setLoading]        = useState(false)
   const [filterJ,        setFilterJ]        = useState('semua')
@@ -1709,7 +1723,7 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
       {/* Modals */}
       {modal?.type === 'add' && (
         <AtletModal mode="add" schoolId={schoolId} kodSekolah={kodSekolah}
-          sekolahData={sekolahData}
+          sekolahData={sekolahData} pakaiBib={pakaiBib}
           existingBibs={atletList.map(a => a.noBib).filter(Boolean)}
           myPendaftaran={myPendaftaran}
           kejohananId={kejohananId}
@@ -1720,7 +1734,7 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
       )}
       {modal?.type === 'edit' && (
         <AtletModal mode="edit" initial={modal.data} schoolId={schoolId} kodSekolah={kodSekolah}
-          sekolahData={sekolahData}
+          sekolahData={sekolahData} pakaiBib={pakaiBib}
           existingBibs={atletList.map(a => a.noBib).filter(Boolean)}
           myPendaftaran={myPendaftaran}
           kejohananId={kejohananId}
@@ -1732,7 +1746,7 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
       {showImport && (
         <ImportAtletModal
           schoolId={schoolId} kodSekolah={kodSekolah}
-          sekolahData={sekolahData}
+          sekolahData={sekolahData} pakaiBib={pakaiBib}
           existingBibs={atletList.map(a => a.noBib).filter(Boolean)}
           onClose={() => setShowImport(false)}
           onSaved={() => { fetchAtlet(); onRefreshAtlet?.(); showToast('Import atlet berjaya.') }} />
@@ -3583,6 +3597,7 @@ export default function PengurusDashboard() {
           myPendaftaran={myPendaftaran}
           onRefreshPend={refreshPend}
           onRefreshAtlet={refreshAtlet}
+          pakaiBib={kejohanan?.pakaiBib !== false}
         />
       )}
       {activeTab === 'daftar' && (

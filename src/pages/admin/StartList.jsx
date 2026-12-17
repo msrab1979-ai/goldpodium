@@ -1625,6 +1625,7 @@ export default function StartList() {
   const [selectedKej, setSelectedKej]    = useState('')
   const [namaKej, setNamaKej]            = useState('')
   const [kejDefaultLorong, setKejDefaultLorong] = useState(8)
+  const [kejPakaiBib, setKejPakaiBib] = useState(true)   // kej.pakaiBib === false → buang lajur BIB PDF
   const [kejPeringkat, setKejPeringkat]  = useState('')
   const [acaraList, setAcaraList]        = useState([])
   const [selectedAcara, setSelectedAcara]= useState(null)
@@ -1736,6 +1737,7 @@ export default function StartList() {
           setSelectedKej(d.id)
           setNamaKej(d.data().namaKejohanan || '')
           setKejDefaultLorong(d.data().defaultLorong || 8)
+          setKejPakaiBib(d.data().pakaiBib !== false)
           setKejPeringkat(d.data().peringkat || '')
         }
       }).catch(() => {})
@@ -2166,6 +2168,7 @@ export default function StartList() {
         logoKiri:  cfg.logoKiriBase64  || null,
         logoKanan: cfg.logoKananBase64 || null,
         bibPrefixMap,
+        pakaiBib: kejPakaiBib,
       })
       pdf.save(`StartList_${aid}_${heat.heatId}_${Date.now()}.pdf`)
       const bil = (heat.bilanganCetak || 0) + 1
@@ -2464,6 +2467,7 @@ export default function StartList() {
         logoKiri:  cfg.logoKiriBase64  || null,
         logoKanan: cfg.logoKananBase64 || null,
         bibPrefixMap,
+        pakaiBib: kejPakaiBib,
         jumlahHeatTotal,
       })
       pdf.save(`StartList_${selectedAcara.aceraId}_${h.heatId}_${Date.now()}.pdf`)
@@ -2500,6 +2504,7 @@ export default function StartList() {
         logoKiri:  cfg.logoKiriBase64  || null,
         logoKanan: cfg.logoKananBase64 || null,
         bibPrefixMap,
+        pakaiBib: kejPakaiBib,
       })
       pdf.save(`StartList_${selectedAcara.aceraId}_${Date.now()}.pdf`)
       // Rekod semua heat dalam Firestore

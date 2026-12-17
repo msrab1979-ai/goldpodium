@@ -6,6 +6,7 @@ import {
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
+import { bacaModTenant, MOD_RUMAH } from '../../utils/modTenant'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -57,6 +58,7 @@ const EMPTY_FORM = {
   showJumlahMedalTally: false, // tunjuk kolum Jumlah (E+P+G) dalam Medal Tally
   catatanAdmin: '',
   defaultLorong: 8,
+  pakaiBib: true,              // false = murid tidak pakai BIB dada (nombor dalaman disorok)
 }
 
 function generateKejohananId(tahun) {
@@ -200,6 +202,7 @@ function KejohananModal({ mode, initial, onClose, onSaved, schoolId }) {
           showJumlahMedalTally:   !!form.showJumlahMedalTally,
           catatanAdmin:           form.catatanAdmin.trim(),
           defaultLorong:          Math.min(8, Math.max(4, Number(form.defaultLorong) || 8)),
+          pakaiBib:               form.pakaiBib !== false,
           updatedAt:          serverTimestamp(),
         })
       } else {
@@ -220,6 +223,7 @@ function KejohananModal({ mode, initial, onClose, onSaved, schoolId }) {
           showJumlahMedalTally:   !!form.showJumlahMedalTally,
           catatanAdmin:           form.catatanAdmin.trim(),
           defaultLorong:          Math.min(8, Math.max(4, Number(form.defaultLorong) || 8)),
+          pakaiBib:               form.pakaiBib !== false,
           statusKejohanan: 'aktif',
           isAktif:        true,
           createdAt:      serverTimestamp(),
@@ -370,6 +374,22 @@ function KejohananModal({ mode, initial, onClose, onSaved, schoolId }) {
                     <option key={n} value={n}>{n} Lorong</option>
                   ))}
                 </select>
+              </FormField>
+
+              <FormField
+                label="Murid Pakai Nombor BIB di Dada?"
+                hint="Tidak: PP / Ketua Rumah tak perlu isi BIB. Sistem beri nombor dalaman sendiri dan start list papar nama + pasukan sahaja."
+              >
+                <div className="flex gap-2">
+                  {[[true, 'Ya, pakai BIB'], [false, 'Tidak pakai BIB']].map(([v, l]) => (
+                    <button key={l} type="button" onClick={() => set('pakaiBib', v)} aria-pressed={form.pakaiBib === v}
+                      className={`flex-1 min-h-[44px] rounded-lg border-2 text-sm font-bold ${
+                        form.pakaiBib === v ? 'bg-[#003399] border-[#003399] text-white' : 'bg-white border-gray-200 text-gray-600'
+                      }`}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
               </FormField>
 
               <FormField
@@ -613,6 +633,9 @@ export default function KejohananSetup() {
   const [modal, setModal] = useState(null)       // null | { mode, data }
   const [confirm, setConfirm] = useState(null)   // null | { k, newStatus }
   const [filterStatus, setFilterStatus] = useState('semua')
+  // Sukan Tahunan (rumah sukan) — lalai tidak pakai BIB untuk kejohanan baru
+  const [modRumah, setModRumah] = useState(false)
+  useEffect(() => { bacaModTenant(schoolId).then(m => setModRumah(m === MOD_RUMAH)) }, [schoolId])
 
   const fetchKejohanan = useCallback(async () => {
     if (!schoolId) return
@@ -697,6 +720,7 @@ export default function KejohananSetup() {
         showJumlahMedalTally: k.showJumlahMedalTally ?? false,
         catatanAdmin:   k.catatanAdmin || '',
         defaultLorong:  k.defaultLorong ?? 8,
+        pakaiBib:       k.pakaiBib !== false,
       },
     })
   }
@@ -745,7 +769,7 @@ export default function KejohananSetup() {
         </div>
         <div className="flex flex-col items-end gap-1">
           <button
-            onClick={() => setModal({ mode: 'add', data: { ...EMPTY_FORM } })}
+            onClick={() => setModal({ mode: 'add', data: { ...EMPTY_FORM, pakaiBib: !modRumah } })}
             disabled={kejohananList.length >= 1}
             title={kejohananList.length >= 1 ? 'Had 1 kejohanan — padam atau hubungi superadmin untuk reset.' : ''}
             className="flex items-center gap-2 px-4 py-2 bg-[#003399] text-white text-xs font-semibold rounded hover:bg-[#002277] disabled:opacity-40 disabled:cursor-not-allowed shrink-0"

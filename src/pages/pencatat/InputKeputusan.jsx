@@ -2109,6 +2109,7 @@ export default function PencatatInputKeputusan() {
         logoKiri: homeCfg?.logoKiriBase64 || null,
         logoKanan: homeCfg?.logoKananBase64 || null,
         bibPrefixMap,
+        pakaiBib: kejData?.pakaiBib !== false,
       })
       pdf.save(`StartList_${nextAcaraId}_${Date.now()}.pdf`)
     } catch (e) {
