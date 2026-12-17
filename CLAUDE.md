@@ -76,7 +76,7 @@ Kajian: `KAJIAN-ACARA-FLOW.md`. Aliran: Kategori → Acara → Jadual → Tetapa
   test-bib 10 · test-acara-simpan-e2e 18 (emulator, rules terbuka di luar repo).
 - Bug lama dibaiki: `QuickJanaModal` (StartList) crash — `kategoriList` tidak dihantar.
 
-## Pembina Matriks B + Panel Terbuka + Jadual Persediaan (2026-12-17, belum deploy)
+## Pembina Matriks B + Panel Terbuka + Jadual Persediaan (deployed 2026-12-17)
 Mockup: artifact "Mockup acara Terbuka" (Pilihan B v4 + Tab Jadual) — user pilih B (ringkas).
 - **PembinaAcara (matriks B):** setiap baris ada CARA `Ikut umur | Terbuka`, JANTINA
   `LP | L | P | C`, HAD setiap sekolah/rumah (relay: pasukan × orang + simpanan → `acara.saizPasukan`),
@@ -98,7 +98,7 @@ Mockup: artifact "Mockup acara Terbuka" (Pilihan B v4 + Tab Jadual) — user pil
 - **Deployed** (e2a4c73 · 36c184c suis Individu/Kumpulan · 829a1fe bar simpan melekat +
   `ModalBelumSimpan`/`useBelumSimpan` — jaga menu sidebar, tukar tab, log keluar, beforeunload).
 
-## Ubah melalui Matriks — CRUD selepas Pembina (2026-12-17)
+## Ubah melalui Matriks — CRUD selepas Pembina (deployed 2026-12-17, 6055a37)
 - Butang "Ubah melalui Matriks" di Urus Acara → `UbahMatriks.jsx`. `matriksUbahUtils.bacaMatriks`
   baca semula acara (nama = baris; slot `${kunci}|${j}` / `T|${j}` + rantaian anak); data pelik =
   `kompleks` (baca sahaja). `rancangUbahMatriks` → cipta/padam/kemas HANYA sel yang diubah.
@@ -106,6 +106,8 @@ Mockup: artifact "Mockup acara Terbuka" (Pilihan B v4 + Tab Jadual) — user pil
   boleh dipadam; `simpanUbahMatriks` semak SEMULA sebelum tulis. Nombor sedia ada kekal; baharu
   dari `noSeterusnya`. Cara/Jantina/Corak acara sedia ada diubah melalui edit baris sahaja.
 - Ujian: test-matriks-ubah 22/22.
+- Mockup semua skrin di atas: artifact kanvas https://claude.ai/artifact/1NTSudyu2LHDPVhY9XpDLk
+  (board PembinaB v4, Jadual, MatriksUbah). Belum diuji dengan data tenant sebenar.
 
 ## Stack
 - React + Vite + TailwindCSS
