@@ -29,7 +29,18 @@ sukan boleh guna RUMAH MERAH/BIRU dll.
   Menu "Daftar Sekolah" → "Rumah Sukan" (AdminLayout). Panel jenis disorok.
 - Undo: link "↺ Tukar jenis kejohanan" (header SekolahSetup) — HANYA bila 0 sekolah/rumah;
   set `list:[]` + `deleteField(mod)` → skrin pilihan muncul semula.
-- Belum: templat kategori/acara, label Medal Tally/PP/landing, senarai semak Dashboard.
+- Belum: templat acara, label Medal Tally/PP/landing, senarai semak Dashboard.
+
+## Kategori Pantas — satu soalan (deployed 2026-12-17)
+- `KategoriSetup.jsx` `KategoriPantas`: ganti empty state bila kategori 0 + doc jenis WUJUD
+  (tenant lama tiada perubahan). Rumah: "Tahun berapa?" (Tahun 1–6 / Tingkatan 1–5, semua
+  ditanda) → umur = Tahun+6 / Tingkatan+12, jenis `RUMAH SUKAN`, label `L-THN6`/`L-T5`.
+  Antara sekolah: "Bawah umur berapa?" SR 10/11/12 · SM 13/15/16/18, lalai 12/15/18 →
+  jenis SR ≤12, SM ≥13 (kumpulan dipapar hanya jika jenis ada dalam jenisList).
+- Kod SENTIASA `L{umur}`/`P{umur}` (jantinaKategori baca kod), `umurMin:null`, writeBatch.
+  Lepas Siap → banner hijau "N kategori siap · Seterusnya: Acara →". Escape: "Bina sendiri".
+- Stats/tab jenis disorok bila `jenisValues.length<=1`. User mahu UI SANGAT ringkas
+  (tolak versi 3-skrin templat) — satu soalan, satu butang.
 
 ## Stack
 - React + Vite + TailwindCSS

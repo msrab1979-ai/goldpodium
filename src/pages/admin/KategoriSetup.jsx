@@ -18,10 +18,11 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   collection, getDocs, doc, setDoc, updateDoc, deleteDoc,
-  serverTimestamp, query, orderBy, getDoc, where,
+  serverTimestamp, query, orderBy, getDoc, where, writeBatch,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
+import { MOD_RUMAH, JENIS_RUMAH } from '../../utils/modTenant'
 
 const EMPTY_FORM = {
   kod: '', label: '', nama: '', jenisSekolah: 'SR',
@@ -956,6 +957,165 @@ export function TetapanFinal({ kategoriList, schoolId, kejId }) {
 
 // ─── Halaman Utama ────────────────────────────────────────────────────────────
 
+// ─── Kategori Pantas — satu soalan untuk tenant baru (kategori kosong) ───────
+// Rumah sukan: pilih Tahun/Tingkatan → umur = Tahun+6 / Tingkatan+12.
+// Antara sekolah: pilih "Bawah N" (MSSD) → jenis SR jika ≤12, SM jika ≥13.
+// Kod L{umur}/P{umur} — jantinaKategori() baca jantina dari kod.
+
+const PILIHAN_SR = [10, 11, 12]
+const PILIHAN_SM = [13, 15, 16, 18]
+const LALAI_MSSD = [12, 15, 18]
+
+function binaKategoriPantas({ umurList, modRumah, menengah }) {
+  const docs = []
+  const susun = [...umurList].sort((a, b) => b - a)
+  susun.forEach(umur => {
+    ;['L', 'P'].forEach(j => {
+      const jantina = j === 'L' ? 'Lelaki' : 'Perempuan'
+      let label = '', nama, jenisSekolah
+      if (modRumah) {
+        const tingkat = menengah ? umur - 12 : umur - 6
+        label = `${j}-${menengah ? 'T' : 'THN'}${tingkat}`
+        nama = `${jantina} ${menengah ? 'Tingkatan' : 'Tahun'} ${tingkat}`
+        jenisSekolah = JENIS_RUMAH
+      } else {
+        nama = `${jantina} Bawah ${umur}`
+        jenisSekolah = umur <= 12 ? 'SR' : 'SM'
+      }
+      docs.push({
+        ...EMPTY_FORM,
+        kod: `${j}${umur}`, label, nama, jenisSekolah,
+        umurHad: umur, umurMin: null,
+        warna: j === 'L' ? '#1d4ed8' : '#db2777',
+        urutan: docs.length + 1,
+      })
+    })
+  })
+  return docs
+}
+
+function KategoriPantas({ modRumah, jenisList, schoolId, kejId, onSiap, onManual }) {
+  const adaSR = jenisList.includes('SR')
+  const adaSM = jenisList.includes('SM')
+  const [menengah, setMenengah] = useState(false)
+  const [pilih, setPilih] = useState(() => new Set(
+    modRumah ? [7, 8, 9, 10, 11, 12]
+      : LALAI_MSSD.filter(u => (u <= 12 ? adaSR : adaSM))
+  ))
+  const [bantuan, setBantuan] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [err, setErr] = useState('')
+
+  function togol(u) {
+    setPilih(s => {
+      const n = new Set(s)
+      n.has(u) ? n.delete(u) : n.add(u)
+      return n
+    })
+  }
+
+  function tukarPeringkat() {
+    const m = !menengah
+    setMenengah(m)
+    setPilih(new Set(m ? [13, 14, 15, 16, 17] : [7, 8, 9, 10, 11, 12]))
+  }
+
+  async function handleSiap() {
+    if (pilih.size === 0) return setErr('Pilih sekurang-kurangnya satu.')
+    setSaving(true); setErr('')
+    try {
+      const docs = binaKategoriPantas({ umurList: [...pilih], modRumah, menengah })
+      const batch = writeBatch(db)
+      const base = katPath(schoolId, kejId)
+      docs.forEach(d => batch.set(doc(db, base, d.kod), {
+        ...d, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      }))
+      await batch.commit()
+      onSiap(docs.length)
+    } catch (e) {
+      setErr('Ralat: ' + e.message)
+      setSaving(false)
+    }
+  }
+
+  const chip = (u, label) => {
+    const on = pilih.has(u)
+    return (
+      <button key={u} type="button" onClick={() => togol(u)} aria-pressed={on}
+        className={`min-w-[96px] min-h-[60px] px-3 rounded-2xl border-2 text-base font-bold transition-colors ${
+          on ? 'bg-[#003399] border-[#003399] text-white' : 'bg-white border-gray-200 text-gray-400 hover:border-gray-300'
+        }`}>
+        {label}
+      </button>
+    )
+  }
+
+  const rumahList = menengah ? [13, 14, 15, 16, 17] : [7, 8, 9, 10, 11, 12]
+  const soalan = modRumah
+    ? `${menengah ? 'Tingkatan' : 'Tahun'} berapa bertanding?`
+    : 'Bawah umur berapa bertanding?'
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-2xl p-6 sm:p-9 max-w-xl mx-auto flex flex-col items-center gap-6 text-center">
+      <h2 className="text-2xl font-extrabold text-gray-900">{soalan}</h2>
+
+      {modRumah ? (
+        <div className="flex flex-wrap justify-center gap-3">
+          {rumahList.map(u => chip(u, menengah ? `T${u - 12}` : `Tahun ${u - 6}`))}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-5">
+          {adaSR && (
+            <div className="flex flex-col items-center gap-2">
+              <p className="text-xs font-bold text-gray-500 tracking-wide">SEKOLAH RENDAH</p>
+              <div className="flex flex-wrap justify-center gap-3">
+                {PILIHAN_SR.map(u => chip(u, `Bawah ${u}`))}
+              </div>
+            </div>
+          )}
+          {adaSM && (
+            <div className="flex flex-col items-center gap-2">
+              <p className="text-xs font-bold text-gray-500 tracking-wide">SEKOLAH MENENGAH</p>
+              <div className="flex flex-wrap justify-center gap-3">
+                {PILIHAN_SM.map(u => chip(u, `Bawah ${u}`))}
+              </div>
+            </div>
+          )}
+          <p className="text-sm text-gray-500">Sudah ditanda ikut standard MSSD.</p>
+        </div>
+      )}
+
+      {err && <p className="text-sm text-red-600">{err}</p>}
+
+      <button onClick={handleSiap} disabled={saving}
+        className="w-full min-h-[56px] bg-[#003399] hover:bg-[#002277] disabled:opacity-50 text-white text-base font-bold rounded-xl transition-colors">
+        {saving ? 'Menyimpan…' : 'Siap'}
+      </button>
+
+      {bantuan && (
+        <p className="text-sm text-gray-600 bg-blue-50 rounded-xl px-4 py-3 leading-relaxed">
+          Kategori = kumpulan yang berlumba sesama sendiri.
+          Lelaki dan perempuan diasingkan automatik. Boleh ubah atau padam kemudian.
+        </p>
+      )}
+
+      <div className="flex flex-wrap justify-center gap-x-5 text-sm text-gray-500">
+        <button type="button" onClick={() => setBantuan(b => !b)} className="min-h-[44px] underline hover:text-[#003399]">
+          {bantuan ? 'Tutup bantuan' : 'Apa itu kategori?'}
+        </button>
+        {modRumah && (
+          <button type="button" onClick={tukarPeringkat} className="min-h-[44px] underline hover:text-[#003399]">
+            {menengah ? 'Sekolah rendah? Tukar ke Tahun' : 'Sekolah menengah? Tukar ke Tingkatan'}
+          </button>
+        )}
+        <button type="button" onClick={onManual} className="min-h-[44px] underline hover:text-[#003399]">
+          Bina sendiri (mahir)
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export default function KategoriSetup() {
   const navigate = useNavigate()
   const { userData } = useAuth()
@@ -976,6 +1136,11 @@ export default function KategoriSetup() {
   const [filterJenis, setFilterJenis] = useState('semua')
   const [activeTab, setActiveTab] = useState('kategori')
   const [jenisList, setJenisList] = useState([])
+  const [docJenisAda, setDocJenisAda] = useState(false)
+  const [jenisMuat, setJenisMuat] = useState(false)
+  const [modRumah, setModRumah] = useState(false)
+  const [manual, setManual] = useState(false)
+  const [baruCipta, setBaruCipta] = useState(0)
   const tahun = new Date().getFullYear()
 
   useEffect(() => {
@@ -984,10 +1149,15 @@ export default function KategoriSetup() {
       .then(s => {
         // Doc WUJUD (walau list:[]) = tenant baru urus jenis sendiri (tiada fallback).
         // Doc TIADA = tenant lama → fallback SR/SM/PPKI.
-        if (s.exists()) setJenisList(s.data().list || [])
+        if (s.exists()) {
+          setJenisList(s.data().list || [])
+          setDocJenisAda(true)
+          setModRumah(s.data().mod === MOD_RUMAH)
+        }
         else setJenisList(['SR', 'SM', 'PPKI'])
       })
       .catch(() => setJenisList(['SR', 'SM', 'PPKI']))
+      .finally(() => setJenisMuat(true))
   }, [schoolId])
 
   if (!schoolId || !kejId) {
@@ -1055,6 +1225,15 @@ export default function KategoriSetup() {
     bar:   JENIS_BARS[j] || 'bg-gray-400',
   }))
 
+  // Skrin "satu soalan" — HANYA tenant baru (doc jenis wujud) + kategori kosong.
+  // Tenant lama (doc TIADA) kekal skrin asal. Rumah perlu jenis RUMAH SUKAN;
+  // antara sekolah perlu SR atau SM dalam jenisList.
+  const bolehPantas = docJenisAda && !manual && (
+    modRumah ? jenisList.includes(JENIS_RUMAH)
+             : (jenisList.includes('SR') || jenisList.includes('SM'))
+  )
+  const tunjukPantas = !loading && list.length === 0 && bolehPantas
+
   const cardProps = {
     tahun,
     onEdit:   k => setModal({ mode: 'edit', data: k }),
@@ -1076,7 +1255,7 @@ export default function KategoriSetup() {
           </button>
           <div>
             <h1 className="text-lg font-bold text-gray-900">Setup Kategori</h1>
-            <p className="text-xs text-gray-400 mt-0.5">{ctx.namaKejohanan || ctx.nama || 'Kejohanan'} · Standard MSSD / MSSM</p>
+            <p className="text-xs text-gray-400 mt-0.5">{ctx.namaKejohanan || ctx.nama || 'Kejohanan'} · {modRumah ? 'Sukan Tahunan (Rumah Sukan)' : 'Standard MSSD / MSSM'}</p>
           </div>
         </div>
         {activeTab === 'kategori' && (
@@ -1109,7 +1288,27 @@ export default function KategoriSetup() {
         <TetapanFinal kategoriList={list} schoolId={schoolId} kejId={kejId} />
       )}
 
-      {activeTab !== 'kategori' ? null : (<>
+      {activeTab !== 'kategori' ? null : !jenisMuat ? (
+        <div className="py-16 text-center text-sm text-gray-400">Memuatkan…</div>
+      ) : tunjukPantas ? (
+        <KategoriPantas modRumah={modRumah} jenisList={jenisList}
+          schoolId={schoolId} kejId={kejId}
+          onSiap={n => { setBaruCipta(n); fetchList() }}
+          onManual={() => setManual(true)} />
+      ) : (<>
+
+      {baruCipta > 0 && (
+        <div className="bg-green-50 border border-green-200 rounded-xl px-5 py-4 flex flex-wrap items-center gap-4">
+          <svg className="w-8 h-8 text-green-700 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" /><path strokeLinecap="round" strokeLinejoin="round" d="M7.5 12.5l3 3 6-6.5" />
+          </svg>
+          <p className="flex-1 min-w-[200px] text-base font-bold text-green-900">{baruCipta} kategori siap</p>
+          <button onClick={() => navigate(`/admin/kejohanan/${kejId}/acara`)}
+            className="px-5 py-3 bg-[#003399] hover:bg-[#002277] text-white text-sm font-bold rounded-xl">
+            Seterusnya: Acara →
+          </button>
+        </div>
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1117,7 +1316,7 @@ export default function KategoriSetup() {
           <p className="text-2xl font-black text-[#003399]">{list.length}</p>
           <p className="text-[10px] text-gray-500 uppercase tracking-wide mt-0.5">Jumlah</p>
         </div>
-        {jenisValues.map(j => (
+        {jenisValues.length > 1 && jenisValues.map(j => (
           <div key={j} className="bg-gray-50 rounded-xl px-4 py-3 text-center">
             <p className="text-2xl font-black text-gray-700">{list.filter(k => jenisOf(k) === j).length}</p>
             <p className="text-[10px] text-gray-500 uppercase tracking-wide mt-0.5">{j}</p>
@@ -1126,14 +1325,14 @@ export default function KategoriSetup() {
       </div>
 
       {/* Filter */}
-      <div className="flex flex-wrap gap-1 rounded-xl border border-gray-200 overflow-hidden text-xs bg-white w-fit shadow-sm">
+      {jenisValues.length > 1 && <div className="flex flex-wrap gap-1 rounded-xl border border-gray-200 overflow-hidden text-xs bg-white w-fit shadow-sm">
         {['semua', ...jenisValues].map(f => (
           <button key={f} onClick={() => setFilterJenis(f)}
             className={`px-4 py-2 font-semibold transition-colors ${filterJenis === f ? 'bg-[#003399] text-white' : 'text-gray-500 hover:bg-gray-50'}`}>
             {f === 'semua' ? 'Semua' : f}
           </button>
         ))}
-      </div>
+      </div>}
 
       {loading ? (
         <div className="py-16 text-center text-sm text-gray-400">Memuatkan…</div>

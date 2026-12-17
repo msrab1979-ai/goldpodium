@@ -102,9 +102,9 @@ const LANGKAH = {
     {
       no: '3',
       tajuk: 'Setup Kategori',
-      penerangan: 'Tetapkan kategori umur. Contoh: L12, P12, L10, P10.',
+      penerangan: 'Satu soalan sahaja: Tahun / umur berapa bertanding. Pengguna mahir boleh guna "+ Tambah Kategori".',
       lokasi: 'Pengurusan → Setup Kategori',
-      cara: ['Klik "+ Tambah Kategori"', 'Isi kod dan nama kategori', 'Simpan'],
+      cara: ['Tanda Tahun / umur yang bertanding (sudah ditanda lalai)', 'Tekan "Siap" — lelaki & perempuan dibuat automatik', 'Tekan "Seterusnya: Acara →"'],
       visual: 'senarai',
       kejPath: 'kategori',
       label: 'Pergi ke Kategori',
