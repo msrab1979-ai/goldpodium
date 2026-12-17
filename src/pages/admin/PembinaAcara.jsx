@@ -62,11 +62,11 @@ function Tanda({ on, terbuka, onClick, label }) {
 
 // Satu baris matriks → bentuk input binaDocAcara
 function barisKeDoc(b) {
-  const relay = jenisDariNama(b.nama) === 'relay'
+  const relay = b.kumpulan
   const tetap = b.jantina === 'C' && b.komp === 'tetap'
   const kL = Math.max(0, Number(b.kL) || 0), kP = Math.max(0, Number(b.kP) || 0)
   return {
-    nama: b.nama, corak: b.corak, tanda: [...b.tanda], mod: b.mod, jantina: b.jantina,
+    nama: b.nama, corak: b.corak, tanda: [...b.tanda], mod: b.mod, jantina: b.jantina, kumpulan: b.kumpulan,
     had: relay
       ? { pasukan: Number(b.had) || 1, saiz: Number(b.saiz) || 4, simpanan: Math.max(0, Number(b.simpanan) || 0) }
       : { atlet: tetap ? Math.max(1, kL + kP) : (Number(b.had) || 1) },
@@ -88,6 +88,7 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
     const relay = jenisDariNama(nama) === 'relay'
     return {
       id: `b${++idSeq}`, nama, corak: 'tf', mod: 'ikut', jantina: 'LP', tanda: new Set(tanda),
+      kumpulan: relay, kumpulanManual: false,
       had: relay ? lalai.pasukan : lalai.had, saiz: lalai.saiz, simpanan: lalai.simpanan,
       komp: 'bebas', kL: relay ? 2 : 1, kP: relay ? 2 : 1,
     }
@@ -119,6 +120,16 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
 
   const setHadMuridF = (k, v) => setHadMurid(h => ({ ...h, [k]: v === '' ? '' : Math.max(0, Number(v) || 0) }))
   const ubahBaris = (id, patch) => setBaris(bs => bs.map(b => b.id === id ? { ...b, ...patch } : b))
+  // Nama baharu → teka semula Individu/Kumpulan, kecuali admin sudah pilih sendiri
+  // Tukar jenis → had & komposisi lalai ikut jenis baharu (orang ↔ pasukan)
+  const patchJenis = kumpulan => ({ kumpulan, had: kumpulan ? lalai.pasukan : lalai.had, kL: kumpulan ? 2 : 1, kP: kumpulan ? 2 : 1 })
+  const ubahNama = (b, nama) => {
+    const k = jenisDariNama(nama) === 'relay'
+    ubahBaris(b.id, b.kumpulanManual || k === b.kumpulan ? { nama } : { nama, ...patchJenis(k) })
+  }
+  const tukarJenis = (b, kumpulan) => {
+    if (kumpulan !== b.kumpulan) ubahBaris(b.id, { ...patchJenis(kumpulan), kumpulanManual: true })
+  }
   function togolTanda(b, kunci) {
     const t = new Set(b.tanda)
     t.has(kunci) ? t.delete(kunci) : t.add(kunci)
@@ -214,7 +225,7 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
               </tr>
             </thead>
             {baris.map(b => {
-              const relay = jenisDariNama(b.nama) === 'relay'
+              const relay = b.kumpulan
               const terbuka = b.mod === 'terbuka'
               const isC = b.jantina === 'C'
               const tetap = isC && b.komp === 'tetap'
@@ -227,15 +238,20 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
                   <tr className={bg}>
                     <td className={`pr-2 pt-2 min-w-[96px] rounded-tl-xl ${terbuka ? 'pl-2' : ''}`}>
                       {ubahId === b.id ? (
-                        <input autoFocus value={b.nama} onChange={e => ubahBaris(b.id, { nama: e.target.value })}
+                        <input autoFocus value={b.nama} onChange={e => ubahNama(b, e.target.value)}
                           onBlur={() => setUbahId(null)} onKeyDown={e => e.key === 'Enter' && setUbahId(null)}
                           aria-label="Nama acara" className="h-10 w-40 border border-[#003399] rounded-lg px-2 text-sm font-bold" />
                       ) : (
-                        <button type="button" onClick={() => setUbahId(b.id)} className="text-left min-h-[44px] font-bold text-gray-900 hover:text-[#003399]">
+                        <button type="button" onClick={() => setUbahId(b.id)} className="text-left min-h-[32px] font-bold text-gray-900 hover:text-[#003399]">
                           {b.nama || <span className="text-gray-400 italic">tanpa nama</span>}
-                          <span className={`block text-[11px] font-bold ${relay ? 'text-purple-700' : 'text-gray-500'}`}>{relay ? 'Kumpulan' : 'Individu'}</span>
                         </button>
                       )}
+                      <div className="flex mt-0.5 rounded-md border border-gray-300 overflow-hidden w-fit" role="group" aria-label={`Jenis penyertaan ${b.nama}`}>
+                        <button type="button" aria-pressed={!relay} onClick={() => tukarJenis(b, false)}
+                          className={`h-7 px-2 text-[11px] font-bold ${!relay ? 'bg-gray-700 text-white' : 'bg-white text-gray-600'}`}>Individu</button>
+                        <button type="button" aria-pressed={relay} onClick={() => tukarJenis(b, true)}
+                          className={`h-7 px-2 text-[11px] font-bold ${relay ? 'bg-purple-700 text-white' : 'bg-white text-gray-600'}`}>Kumpulan</button>
+                      </div>
                     </td>
                     <td className="pt-2">
                       <div className="flex rounded-lg border-2 border-gray-300 overflow-hidden h-10" role="group" aria-label={`Cara bertanding ${b.nama}`}>
@@ -270,7 +286,7 @@ export default function PembinaAcara({ schoolId, kejId, kategoriList, kejDefault
                               onChange={e => ubahBaris(b.id, { simpanan: e.target.value })} className={kotakKecil} />
                           </div>
                           <p className="text-[11px] font-bold text-purple-800">
-                            {Number(b.saiz) || 4} orang lari · maks {(Number(b.had) || 1) * ((Number(b.saiz) || 4) + Math.max(0, Number(b.simpanan) || 0))} atlet
+                            {Number(b.saiz) || 4} orang sepasukan · maks {(Number(b.had) || 1) * ((Number(b.saiz) || 4) + Math.max(0, Number(b.simpanan) || 0))} atlet
                           </p>
                         </div>
                       ) : tetap ? (

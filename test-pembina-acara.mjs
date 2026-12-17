@@ -87,5 +87,15 @@ t('terbuka 1 umur = acara biasa', nm[8].kategoriKod === 'L12' && !nm[8].isTerbuk
 t('jumlah matriks B = 9', mb.length === 9)
 t('baris tanpa mod/jantina = perangai asal', binaDocAcara({ kumpulan: gS, had, baris: [{ nama: '60M', tanda: ['12'] }] }).length === 2)
 
+// Individu / Kumpulan dipilih admin (sukaneka)
+const sk = binaDocAcara({ kumpulan: gS, had, baris: [
+  { nama: 'Sukaneka Bawa Bola', kumpulan: true, mod: 'terbuka', jantina: 'C', tanda: ['12', '11'], had: { pasukan: 1, saiz: 5, simpanan: 0 } },
+  { nama: '4 x 50M Gaya Bebas', kumpulan: false, tanda: ['12'], jantina: 'L' },
+  { nama: 'Sukaneka Guni', tanda: ['12'], jantina: 'L' },
+] }).map(d => d.data)
+t('sukaneka kumpulan = relay, pasukan, saiz 5', sk[0].jenisAcara === 'relay' && sk[0].isIndividu === false && sk[0].saizPasukan === 5 && sk[0].hadAtletPerSekolah === 1)
+t('nama relay tapi dipilih individu', sk[1].jenisAcara === 'lorong' && sk[1].isIndividu === true && sk[1].hadAtletPerSekolah === 2)
+t('tiada pilihan = teka dari nama', sk[2].jenisAcara === 'lorong' && sk[2].isIndividu === true)
+
 console.log(`${lulus}/${lulus + gagal} lulus`)
 process.exit(gagal ? 1 : 0)

@@ -89,8 +89,17 @@ export function templatUntuk(kumpulan) {
 
 const kodKat = k => k.kod || k.id
 
-function asasDoc({ nama, kelas, jantina, kategoriKod, had, kejDefaultLorong, terbuka = null }) {
-  const jenisAcara = jenisDariNama(nama)
+// kumpulan: true → acara pasukan (jenisAcara 'relay' — aliran pasukan PP/StartList/keputusan),
+// false → individu walaupun nama seperti relay, undefined → teka dari nama
+function jenisAcaraDari(nama, kumpulan) {
+  const auto = jenisDariNama(nama)
+  if (kumpulan === true) return 'relay'
+  if (kumpulan === false && auto === 'relay') return 'lorong'
+  return auto
+}
+
+function asasDoc({ nama, kelas, jantina, kategoriKod, had, kejDefaultLorong, terbuka = null, kumpulan }) {
+  const jenisAcara = jenisAcaraDari(nama, kumpulan)
   const isPadang   = ['padang_lompat', 'padang_balin'].includes(jenisAcara)
   const isRelay    = jenisAcara === 'relay'
   const adaLorong  = ['lorong', 'relay'].includes(jenisAcara)
@@ -126,6 +135,7 @@ function asasDoc({ nama, kelas, jantina, kategoriKod, had, kejDefaultLorong, ter
  *
  * baris:   [{ nama, corak, tanda: string[] (kunci kumpulan),
  *             mod?: 'ikut' (lalai) | 'terbuka', jantina?: 'LP' (lalai) | 'L' | 'P' | 'C',
+ *             kumpulan?: boolean (acara pasukan; tiada = teka dari nama),
  *             had?: { atlet, pasukan, saiz, simpanan } (menimpa had global), kuotaJantina?: {L,P} }]
  *   ikut    — setiap umur acara sendiri; LP = L + P (+ kategori tanpa jantina), C = satu acara campuran setiap umur
  *   terbuka — umur ditanda digabung: satu acara setiap jantina (LP = dua acara L dan P)
@@ -149,8 +159,8 @@ export function binaDocAcara({ baris = [], sendiri = [], kumpulan = [], had, kej
     const jantinaLabel = s.jantina === 'C' ? 'Campuran' : s.jantina === 'L' ? 'Lelaki' : 'Perempuan'
     const terbuka = s.jantina === 'C' || kats.length > 1
     const data = terbuka
-      ? asasDoc({ nama, kelas: `${jantinaLabel} ${kumpulanLabel}`, jantina: s.jantina, kategoriKod: 'TERBUKA', had: hadS, kejDefaultLorong, terbuka: kats.map(kodKat) })
-      : asasDoc({ nama, kelas: kats[0].label || kodKat(kats[0]), jantina: s.jantina, kategoriKod: kodKat(kats[0]), had: hadS, kejDefaultLorong })
+      ? asasDoc({ nama, kelas: `${jantinaLabel} ${kumpulanLabel}`, jantina: s.jantina, kategoriKod: 'TERBUKA', had: hadS, kejDefaultLorong, terbuka: kats.map(kodKat), kumpulan: s.kumpulanAcara })
+      : asasDoc({ nama, kelas: kats[0].label || kodKat(kats[0]), jantina: s.jantina, kategoriKod: kodKat(kats[0]), had: hadS, kejDefaultLorong, kumpulan: s.kumpulanAcara })
     if (s.jantina === 'C' && s.kuotaJantina) data.kuotaJantina = { L: Number(s.kuotaJantina.L) || 0, P: Number(s.kuotaJantina.P) || 0 }
     utama.push({ corak: s.corak || 'tf', data })
   }
@@ -165,18 +175,18 @@ export function binaDocAcara({ baris = [], sendiri = [], kumpulan = [], had, kej
     if (r.mod === 'terbuka') {
       const kc = kumpulan.filter(g => tanda.includes(g.kunci)).map(g => g.kunci)
       ;(jr === 'LP' ? ['L', 'P'] : [jr]).forEach(j =>
-        tolakSendiri({ nama, jantina: j, kumpulan: kc, corak, kuotaJantina: r.kuotaJantina }, hadR))
+        tolakSendiri({ nama, jantina: j, kumpulan: kc, corak, kuotaJantina: r.kuotaJantina, kumpulanAcara: r.kumpulan }, hadR))
       return
     }
     kumpulan.forEach(g => {
       if (!tanda.includes(g.kunci)) return
-      if (jr === 'C') return tolakSendiri({ nama, jantina: 'C', kumpulan: [g.kunci], corak, kuotaJantina: r.kuotaJantina }, hadR)
+      if (jr === 'C') return tolakSendiri({ nama, jantina: 'C', kumpulan: [g.kunci], corak, kuotaJantina: r.kuotaJantina, kumpulanAcara: r.kumpulan }, hadR)
       ;(jr === 'LP' ? ['L', 'P', 'U'] : [jr]).forEach(j => {
         const k = g[j]
         if (!k) return
         utama.push({
           corak,
-          data: asasDoc({ nama, kelas: k.label || kodKat(k), jantina: j === 'U' ? 'C' : j, kategoriKod: kodKat(k), had: hadR, kejDefaultLorong }),
+          data: asasDoc({ nama, kelas: k.label || kodKat(k), jantina: j === 'U' ? 'C' : j, kategoriKod: kodKat(k), had: hadR, kejDefaultLorong, kumpulan: r.kumpulan }),
         })
       })
     })
