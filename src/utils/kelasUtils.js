@@ -3,12 +3,13 @@
  *
  * Disimpan pada `atlet.kelas` + disalin ke `pendaftaran.kelas`. PAPARAN sahaja —
  * doc heat TIDAK diubah; start list PDF + skrin pencatat cari kelas melalui
- * peta noBib (pendaftaran) → noKP → kelas (atlet). Tidak dipapar di halaman awam.
+ * peta noBib (pendaftaran) → idAtlet → kelas (atlet). Tidak dipapar di halaman awam.
  */
 
 import { collection, getDocs } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import { bacaModTenant, MOD_RUMAH } from './modTenant'
+import { idAtlet } from './atletIdUtils'
 
 // Cache peta terakhir — komponen anak (pencatat) baca tanpa perlu prop
 let petaSemasa = {}
@@ -25,11 +26,11 @@ export async function bacaPetaKelas(schoolId, kejId) {
       getDocs(collection(db, 'tenants', schoolId, 'atlet')),
     ])
     const kelasKP = {}
-    atletSnap.docs.forEach(d => { const a = d.data(); if (a.kelas) kelasKP[a.noKP || d.id] = a.kelas })
+    atletSnap.docs.forEach(d => { const a = d.data(); if (a.kelas) kelasKP[idAtlet({ id: d.id, ...a })] = a.kelas })
     const m = {}
     snap.docs.forEach(d => {
       const p = d.data()
-      const k = kelasKP[p.noKP] || p.kelas
+      const k = kelasKP[idAtlet(p)] || p.kelas
       if (p.noBib && k) m[p.noBib] = k
     })
     petaSemasa = m

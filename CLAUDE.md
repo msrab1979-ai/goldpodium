@@ -1578,8 +1578,14 @@ Kajian penuh: `KAJIAN-ID-MURID.md` (deep/blind check, smoke, pilot, fasa F0–F5
 - **F0 SIAP:** B2 `Olahragawan.jsx` `samaAtlet()` (padan noBib; dulu banding noKP undefined →
   butang Pilih tak berfungsi). B1 `PendaftaranSetup.jsx` ID bersempang + Edit tulis doc asal +
   toggle acara `merge`. B7 `StartListSetup.jsx` dipadam (kod mati tulis noKP ke heat).
+- **F2 SIAP:** zon daftar guna `utils/atletIdUtils.js` — `idAtlet()`/`samaIdAtlet()` (padanan),
+  `medanCariAtlet()` (query pendaftaran: noKP jika ada, else atletId), `medanIdAtlet()` (tulis; noKP
+  HANYA bila wujud). `validasiPendaftaran` terima `atletId`. AtletModal murid tanpa KP = medan "ID Murid".
+  Murid tanpa KP (medan `atletId` sahaja) kini lulus PP → heat → majlis (E2E browser). Import Excel masih KP.
+- Pautan "Log masuk sebagai Pencatat" (Login.jsx) → `/{slug}` + `state.bukaPencatat` (SchoolLanding
+  buka borang). Route `/login/pencatat` SENGAJA dibuang (737b126) — jangan hidupkan semula.
 - **Belum:** F1 tutup baca awam `atlet`/`pendaftaran` (rules — perlu helper baca sesi PP/pencatat),
-  B4/B5 BIB unik seluruh tenant + atomik, F2–F5.
+  B4/B5 BIB unik seluruh tenant + atomik, F3 borang tanpa KP (+ counter ID + import Excel), F4–F5.
 - Ujian browser tempatan: `VITE_USE_EMULATOR=1 npm run dev` + `firebase emulators:start
   --only firestore,auth` (Java: `/opt/homebrew/opt/openjdk/bin`). Tab baharu Chrome TIDAK
   berkongsi login (sesi per-tab) — guna emulator + akaun ujian.
@@ -1601,5 +1607,5 @@ Kajian penuh: `KAJIAN-ID-MURID.md` (deep/blind check, smoke, pilot, fasa F0–F5
   jangan tambah wildcard (q) untuk atlet tanpa masa; jangan kembalikan Simpan Draf pencatat
 - Jangan sort finalis guna `(keputusan ?? 999)` — guna `bandingFinalis`
 - Jangan banding atlet ikut `noKP` sahaja dalam data mata_olahragawan/heat — tiada noKP (PDPA);
-  guna `noBib` (lihat `samaAtlet` Olahragawan)
+  guna `noBib` (lihat `samaAtlet` Olahragawan). Zon daftar: guna `samaIdAtlet`/`idAtlet`, JANGAN `a.noKP === b.noKP`
 - **Jangan ubah kod tanpa izin user**

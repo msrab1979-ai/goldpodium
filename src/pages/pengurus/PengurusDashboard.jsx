@@ -6,8 +6,8 @@
  *  Tab 2 — Daftar Acara  : Daftar atlet ke acara (dengan 8-gate validation)
  *
  * GP Multi-tenant:
- *  atlet      → tenants/{schoolId}/atlet/{noKP}
- *  pendaftaran → tenants/{schoolId}/kejohanan/{kejId}/pendaftaran/{noKP}
+ *  atlet      → tenants/{schoolId}/atlet/{idAtlet}       (idAtlet = noKP data lama / atletId)
+ *  pendaftaran → tenants/{schoolId}/kejohanan/{kejId}/pendaftaran/{idAtlet}
  *  acara       → tenants/{schoolId}/kejohanan/{kejId}/acara/{id}
  *  kategori    → tenants/{schoolId}/kejohanan/{kejId}/kategori/{id}
  *  sekolah     → tenants/{schoolId}/sekolah/{kodSekolah}
@@ -24,6 +24,7 @@ import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
 import { withPortalView } from '../../hooks/useSchoolId'
 import { validasiPendaftaran } from '../../utils/validasiPendaftaran'
+import { idAtlet, samaIdAtlet, medanIdAtlet } from '../../utils/atletIdUtils'
 import { kiraKategori, senaraiKategoriLayak, padanJantina, warnaBadgeKategori } from '../../utils/kategoriUtils'
 import { acaraIsKumpulan, hadRelay, sahSaizPasukan, teksSaizPasukan, semakKuotaJantina, teksKuotaJantina } from '../../utils/hadAcaraUtils'
 import { bibSeterusnya, prefixBib } from '../../utils/bibUtils'
@@ -50,7 +51,7 @@ let PAKAI_BIB = true
 // Tiada Firestore call — guna data yang dah diload dalam state.
 // Logik sama dengan gate1_hadAcaraAtlet: acaraIsKumpulan (relay lama tanpa isIndividu = kumpulan).
 // Return: { penuh: bool, semasa: number, had: number, namaAcara: string[] }
-function kiraKuotaAtletLocal(noKP, isAcaraBaruIndividu, tarikhLahir, jantina, tahunKej, pendaftaranList, allAcaraList, kategoriList) {
+function kiraKuotaAtletLocal(idMurid, isAcaraBaruIndividu, tarikhLahir, jantina, tahunKej, pendaftaranList, allAcaraList, kategoriList) {
   const katAtlet = kiraKategori(tarikhLahir, jantina, tahunKej, kategoriList)
   if (!katAtlet) return { penuh: false, semasa: 0, had: 0, namaAcara: [] }
 
@@ -59,7 +60,7 @@ function kiraKuotaAtletLocal(noKP, isAcaraBaruIndividu, tarikhLahir, jantina, ta
   const hadBeregu   = katObj?.hadAcaraBeregu   ?? 2
   const had = isAcaraBaruIndividu ? hadIndividu : hadBeregu
 
-  const pendAtlet = pendaftaranList.filter(p => p.noKP === noKP)
+  const pendAtlet = pendaftaranList.filter(p => idAtlet(p) === idMurid)
   const semuaAcaraIds = pendAtlet.flatMap(p => p.acaraIds || [])
 
   let bilanganIndividu = 0
@@ -258,6 +259,8 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
                       myPendaftaran, kejohananId, tahunKej, kategoriList, onClose, onSaved, pakaiBib = true,
                       modRumah = false, senaraiAtlet = [] }) {
   const isEdit    = mode === 'edit'
+  // Murid sedia ada tanpa No KP (ID murid sahaja) — edit tanpa minta KP, doc ID kekal
+  const tanpaKP   = isEdit && !initial?.noKP
   const bibPrefix = (sekolahData?.bibPrefix || '').toUpperCase()
   const bibFormat = Number(sekolahData?.bibFormat) || 3
   const initBibNum = initial?.noBib?.startsWith(bibPrefix)
@@ -305,7 +308,7 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
   // Kelas (mod rumah): cadangan dari kelas sedia ada, amaran nama sama + kelas vs umur
   const senaraiKelas = [...new Set(senaraiAtlet.map(a => a.kelas).filter(Boolean))].sort()
   const namaSama = form.nama.trim().length >= 3
-    ? senaraiAtlet.filter(a => a.noKP !== initial?.noKP && (a.nama || '').trim().toUpperCase() === form.nama.trim().toUpperCase())
+    ? senaraiAtlet.filter(a => !samaIdAtlet(a, initial) && (a.nama || '').trim().toUpperCase() === form.nama.trim().toUpperCase())
     : []
   const amaranKelas = modRumah ? semakKelasUmur(form.kelas, form.tarikhLahir, tahunKej) : ''
 
@@ -313,12 +316,12 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
     form.jantina !== initial?.jantina ||
     form.tarikhLahir !== initial?.tarikhLahir
   )
-  const atletPend  = (myPendaftaran || []).filter(p => p.noKP === initial?.noKP)
+  const atletPend  = (myPendaftaran || []).filter(p => samaIdAtlet(p, initial))
   const acaraCount = atletPend.flatMap(p => p.acaraIds || []).length
 
   async function doSave() {
     setErr('')
-    if (!form.noKP.trim())   return setErr('No. Kad Pengenalan wajib diisi.')
+    if (!tanpaKP && !form.noKP.trim()) return setErr('No. Kad Pengenalan wajib diisi.')
     if (!form.nama.trim())   return setErr('Nama atlet wajib diisi.')
     if (!form.tarikhLahir)   return setErr('Tarikh lahir wajib diisi.')
     if (modRumah && !kemasKelas(form.kelas)) return setErr('Kelas wajib diisi (cth: 4 Intel).')
@@ -331,9 +334,13 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
         return setErr(`Nombor Badan melebihi format ${bibFormat} digit. Julat sah: 1–${maxBibNum}.`)
       }
     }
-    const noKP = form.noKP.replace(/-/g, '')
-    if (!/^\d{12}$/.test(noKP)) return setErr('Format No. K/P tidak sah — 12 digit diperlukan.')
-    const finalNoKP = `${noKP.slice(0,6)}-${noKP.slice(6,8)}-${noKP.slice(8)}`
+    let finalNoKP = null
+    if (!tanpaKP) {
+      const noKP = form.noKP.replace(/-/g, '')
+      if (!/^\d{12}$/.test(noKP)) return setErr('Format No. K/P tidak sah — 12 digit diperlukan.')
+      finalNoKP = `${noKP.slice(0,6)}-${noKP.slice(6,8)}-${noKP.slice(8)}`
+    }
+    const docAtlet  = tanpaKP ? idAtlet(initial) : finalNoKP
     const finalBib  = fullNoBib.trim().toUpperCase()
     const bibDup    = (existingBibs || []).filter(b => b === finalBib)
     const isSameBib = isEdit && initial?.noBib === finalBib
@@ -351,12 +358,12 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
       }
 
       if (!isEdit) {
-        const ex = await getDoc(doc(db, 'tenants', schoolId, 'atlet', finalNoKP))
-        if (ex.exists()) { setSaving(false); return setErr(`Atlet ${finalNoKP} sudah wujud.`) }
+        const ex = await getDoc(doc(db, 'tenants', schoolId, 'atlet', docAtlet))
+        if (ex.exists()) { setSaving(false); return setErr(`Atlet ${docAtlet} sudah wujud.`) }
       }
 
       const payload = {
-        noKP: finalNoKP, nama: form.nama.trim(),
+        ...(finalNoKP ? { noKP: finalNoKP } : {}), nama: form.nama.trim(),
         jantina: form.jantina, tarikhLahir: form.tarikhLahir,
         kelas:           kemasKelas(form.kelas) || null,
         noBib:           finalBib,
@@ -368,7 +375,7 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
         updatedAt: serverTimestamp(),
       }
       if (!isEdit) payload.createdAt = serverTimestamp()
-      await setDoc(doc(db, 'tenants', schoolId, 'atlet', finalNoKP), payload, { merge: isEdit })
+      await setDoc(doc(db, 'tenants', schoolId, 'atlet', docAtlet), payload, { merge: isEdit })
 
       // Sync namaAtlet + noBib dalam pendaftaran doc
       const bibChanged = isEdit && initial?.noBib !== finalBib
@@ -380,7 +387,7 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
         const batch2 = writeBatch(db)
         let n = 0
         pendSnap.docs.forEach(d => {
-          if (d.data().noKP === finalNoKP) {
+          if (idAtlet(d.data()) === docAtlet) {
             const patch = { updatedAt: serverTimestamp() }
             if (form.nama?.trim()) patch.namaAtlet = form.nama.trim()
             if (bibChanged)        patch.noBib     = finalBib
@@ -474,11 +481,17 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
                 )
               })()}
 
-              <FormField label="No. Kad Pengenalan" required hint="Taip 12 digit — sempang & tarikh lahir auto diisi.">
-                <input value={form.noKP} onChange={e => handleNoKPChange(e.target.value)}
-                  placeholder="020101145678" className={inputCls + ' font-mono tracking-wider'}
-                  disabled={isEdit} maxLength={14} />
-              </FormField>
+              {tanpaKP ? (
+                <FormField label="ID Murid">
+                  <input value={idAtlet(initial)} disabled className={inputCls + ' font-mono tracking-wider'} />
+                </FormField>
+              ) : (
+                <FormField label="No. Kad Pengenalan" required hint="Taip 12 digit — sempang & tarikh lahir auto diisi.">
+                  <input value={form.noKP} onChange={e => handleNoKPChange(e.target.value)}
+                    placeholder="020101145678" className={inputCls + ' font-mono tracking-wider'}
+                    disabled={isEdit} maxLength={14} />
+                </FormField>
+              )}
 
               <FormField label="Nama Penuh" required>
                 <input value={form.nama} onChange={e => set('nama', e.target.value)}
@@ -571,7 +584,7 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
 // ─── Modal: Padam Atlet ───────────────────────────────────────────────────────
 
 function PadamAtletModal({ atlet, schoolId, myPendaftaran, kejohananId, onClose, onSaved }) {
-  const atletPend  = (myPendaftaran || []).filter(p => p.noKP === atlet.noKP)
+  const atletPend  = (myPendaftaran || []).filter(p => samaIdAtlet(p, atlet))
   const acaraCount = atletPend.flatMap(p => p.acaraIds || []).length
   const [saving, setSaving] = useState(false)
   const [err, setErr]       = useState('')
@@ -585,7 +598,7 @@ function PadamAtletModal({ atlet, schoolId, myPendaftaran, kejohananId, onClose,
           doc(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran', p.id || p.noKP)
         ))
       }
-      batch.delete(doc(db, 'tenants', schoolId, 'atlet', atlet.noKP))
+      batch.delete(doc(db, 'tenants', schoolId, 'atlet', atlet.id || idAtlet(atlet)))
       await batch.commit()
       onSaved(); onClose()
     } catch (e) { setErr(e.message); setSaving(false) }
@@ -597,7 +610,7 @@ function PadamAtletModal({ atlet, schoolId, myPendaftaran, kejohananId, onClose,
         <h2 className="text-sm font-bold text-gray-800 mb-3">Padam Atlet</h2>
         <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 mb-4">
           <p className="text-xs font-bold text-red-800">{atlet.nama}</p>
-          <p className="text-[10px] font-mono text-red-600">{atlet.noKP}</p>
+          <p className="text-[10px] font-mono text-red-600">{atlet.noKP || idAtlet(atlet)}</p>
           {acaraCount > 0 ? (
             <p className="text-xs text-red-700 mt-2">
               ⚠ Atlet ini mempunyai <strong>{acaraCount} pendaftaran acara</strong>. Semua pendaftaran akan dipadam bersama.
@@ -949,16 +962,16 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
 
   const sudahDaftar = pendaftaranList
     .filter(p => p.acaraIds?.includes(acara.aceraId || acara.id))
-    .map(p => p.noKP)
+    .map(p => idAtlet(p))
 
   const isAcaraTerbuka = acara.isTerbuka || acara.kategoriKod === 'TERBUKA'
   const isRelayAcara   = acara.jenisAcara === 'relay'
 
   const atletLayak = atletSekolah.filter(a => {
     if (a.isAktif === false) return false
-    if (sudahDaftar.includes(a.noKP)) return false
+    if (sudahDaftar.includes(idAtlet(a))) return false
     if (!['C','Campuran'].includes(acara.jantina) && a.jantina !== acara.jantina) return false
-    const pRecAtlet   = pendaftaranList.find(p => p.noKP === a.noKP)
+    const pRecAtlet   = pendaftaranList.find(p => samaIdAtlet(p, a))
     const overrideKat = pRecAtlet?.kategoriOverride || null
     // Atlet mungkin layak >1 kategori seumur (cth. PPKI: BDP12/BLP12/BPP12)
     const katLayak = overrideKat
@@ -989,8 +1002,8 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
     : (hadAcara - sekolahSudah)
   const pasukanAvail = PASUKAN_LABELS.filter(l => !pasukanSedia.includes(l))
 
-  function toggleSelect(noKP) {
-    setSelected(s => s.includes(noKP) ? s.filter(x => x !== noKP) : [...s, noKP])
+  function toggleSelect(id) {
+    setSelected(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
   }
 
   async function handleSave() {
@@ -1004,9 +1017,9 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
     if (selected.length === 0) return setErr('Pilih sekurang-kurangnya seorang atlet.')
 
     // Kuota L/P acara campuran — semak SEMUA pilihan serentak (validasi per atlet tak nampak pilihan lain)
-    const jantinaOf = noKP => atletSekolah.find(a => a.noKP === noKP)?.jantina
+    const jantinaOf = id => atletSekolah.find(a => idAtlet(a) === id)?.jantina
     const mesejKuota = semakKuotaJantina(acara, {
-      sediaAda: pendaftaranList.filter(p => p.acaraIds?.includes(aceraId)).map(p => p.jantina || jantinaOf(p.noKP)),
+      sediaAda: pendaftaranList.filter(p => p.acaraIds?.includes(aceraId)).map(p => p.jantina || jantinaOf(idAtlet(p))),
       dipilih: selected.map(jantinaOf),
     })
     if (mesejKuota) return setErr(mesejKuota)
@@ -1016,12 +1029,13 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
     setValidating(true)
     let jadualWarning = ''
     try {
-      for (const noKP of selected) {
-        const atlet = atletSekolah.find(a => a.noKP === noKP)
+      for (const id of selected) {
+        const atlet = atletSekolah.find(a => idAtlet(a) === id)
         if (!atlet) continue
         const hasil = await validasiPendaftaran({
           schoolId,
-          noKP,
+          noKP:           atlet.noKP,
+          atletId:        id,
           tarikhLahir:    atlet.tarikhLahir,
           jantina:        atlet.jantina,
           kodSekolah:     atlet.kodSekolah,
@@ -1033,11 +1047,11 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
           bypassHeat:     false,
         })
         if (!hasil.valid) {
-          setErr(`${atlet.nama || noKP} — ${hasil.mesej}`)
+          setErr(`${atlet.nama || id} — ${hasil.mesej}`)
           setErrGate(hasil.gate)
           return
         }
-        if (hasil.warning && !jadualWarning) jadualWarning = `${atlet.nama || noKP} — ${hasil.warning}`
+        if (hasil.warning && !jadualWarning) jadualWarning = `${atlet.nama || id} — ${hasil.warning}`
       }
     } catch (e) {
       setErr('Ralat semasa validasi: ' + e.message)
@@ -1061,19 +1075,19 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
       const noBibAtlet  = atletSekolah.map(a => a.noBib).filter(Boolean)
       const senaraiNoBib = [...new Set([...noBibSedia, ...noBibAtlet])]
 
-      const pendLiveByKP = {}
+      const pendLiveById = {}
       pendSnap.docs.forEach(d => {
-        const p = d.data()
-        if (p.noKP) pendLiveByKP[p.noKP] = { ...p }
+        const p = { id: d.id, ...d.data() }
+        if (idAtlet(p)) pendLiveById[idAtlet(p)] = p
       })
 
       const toUpdate = []
       const toCreate = []
-      for (const noKP of selected) {
-        const atlet = atletSekolah.find(a => a.noKP === noKP)
+      for (const id of selected) {
+        const atlet = atletSekolah.find(a => idAtlet(a) === id)
         if (!atlet) continue
-        const pRec = pendLiveByKP[noKP]
-        if (pRec) toUpdate.push({ noKP, pRec })
+        const pRec = pendLiveById[id]
+        if (pRec) toUpdate.push({ id, pRec })
         else       toCreate.push({ atlet })
       }
 
@@ -1082,7 +1096,7 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
         const updateData = { acaraIds, updatedAt: serverTimestamp() }
         if (isRelayAcara) { updateData.pasukanRelay = pasukanPilih; updateData.isRelay = true }
         await updateDoc(
-          doc(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran', pRec.noKP),
+          doc(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran', pRec.id),
           updateData
         )
       }
@@ -1104,10 +1118,10 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
             lastNum++
             const noBib = bibPfx + String(lastNum).padStart(bibFmt, '0')
             transaction.set(
-              doc(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran', atlet.noKP),
+              doc(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran', idAtlet(atlet)),
               {
                 noBib,
-                noKP:        atlet.noKP,
+                ...medanIdAtlet(atlet),
                 namaAtlet:   atlet.nama,
                 ...(atlet.kelas ? { kelas: atlet.kelas } : {}),
                 jantina:     atlet.jantina,
@@ -1209,12 +1223,12 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
               </p>
               {atletLayak.map(a => {
                 const katKira = isAcaraTerbuka ? null : (kiraKategori(a.tarikhLahir, a.jantina, tahunKej, kategoriList) || a.kategoriKod)
-                const isSelected  = selected.includes(a.noKP)
+                const isSelected  = selected.includes(idAtlet(a))
                 const maxPilih    = isRelayAcara ? relayInfo.saiz + relayInfo.simpanan : slotBaki
                 const willExceed  = !isSelected && selected.length >= maxPilih
                 return (
-                  <button key={a.noKP} type="button"
-                    onClick={() => !willExceed && toggleSelect(a.noKP)}
+                  <button key={idAtlet(a)} type="button"
+                    onClick={() => !willExceed && toggleSelect(idAtlet(a))}
                     disabled={willExceed}
                     className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl border transition-all ${
                       isSelected ? 'border-[#003399] bg-blue-50'
@@ -1283,7 +1297,7 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
 // ─── Modal: Tukar Kategori Atlet ─────────────────────────────────────────────
 
 function TukarKategoriModal({ atlet, schoolId, kejohananId, tahunKej, kategoriList, myPendaftaran, onClose, onSaved }) {
-  const pRec = myPendaftaran.find(p => p.noKP === atlet.noKP)
+  const pRec = myPendaftaran.find(p => samaIdAtlet(p, atlet))
   const katSemasa = pRec?.kategoriOverride || kiraKategori(atlet.tarikhLahir, atlet.jantina, tahunKej, kategoriList)
   const acaraCount = (pRec?.acaraIds || []).length
 
@@ -1308,7 +1322,7 @@ function TukarKategoriModal({ atlet, schoolId, kejohananId, tahunKej, kategoriLi
     if (!pilihan) return setErr('Pilih kategori baru.')
     setSaving(true)
     try {
-      const pendRef = doc(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran', atlet.noKP)
+      const pendRef = doc(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran', pRec?.id || idAtlet(atlet))
 
       if (pRec) {
         // Padam semua pendaftaran acara lama, set override
@@ -1321,7 +1335,7 @@ function TukarKategoriModal({ atlet, schoolId, kejohananId, tahunKej, kategoriLi
       } else {
         // Belum ada rekod pendaftaran — cipta baru dengan override
         await setDoc(pendRef, {
-          noKP: atlet.noKP,
+          ...medanIdAtlet(atlet),
           namaAtlet: atlet.nama,
           jantina: atlet.jantina,
           tarikhLahir: atlet.tarikhLahir,
@@ -1343,7 +1357,7 @@ function TukarKategoriModal({ atlet, schoolId, kejohananId, tahunKej, kategoriLi
   async function doRemoveOverride() {
     setSaving(true)
     try {
-      const pendRef = doc(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran', atlet.noKP)
+      const pendRef = doc(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran', pRec?.id || idAtlet(atlet))
       if (pRec) {
         const katAsal = kiraKategori(atlet.tarikhLahir, atlet.jantina, tahunKej, kategoriList)
         await updateDoc(pendRef, {
@@ -1571,7 +1585,7 @@ function labelKategori(kod, kategoriList) {
 }
 
 function PilihAcaraAtletModal({ atlet, schoolId, kejohanan, tahunKej, kategoriList, acaraList, myPendaftaran, onClose, onSaved }) {
-  const pRec     = myPendaftaran.find(p => p.noKP === atlet.noKP) || null
+  const pRec     = myPendaftaran.find(p => samaIdAtlet(p, atlet)) || null
   const sedia    = useMemo(() => new Set(pRec?.acaraIds || []), [pRec])
   const [pilih, setPilih]   = useState(() => new Set(pRec?.acaraIds || []))
   const [saving, setSaving] = useState(false)
@@ -1622,7 +1636,7 @@ function PilihAcaraAtletModal({ atlet, schoolId, kejohanan, tahunKej, kategoriLi
     if (bilDipilih > hadIndividu) return setErr(`Maksimum ${hadIndividu} acara individu bagi setiap murid.`)
     setSaving(true)
     const kejId = kejohanan.id
-    const ref   = doc(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran', pRec?.id || atlet.noKP)
+    const ref   = doc(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran', pRec?.id || idAtlet(atlet))
     let berjaya = 0
     try {
       // 1) Buang dulu — kosongkan had sebelum tambah acara baharu
@@ -1640,7 +1654,7 @@ function PilihAcaraAtletModal({ atlet, schoolId, kejohanan, tahunKej, kategoriLi
       for (const a of tambah) {
         const aid = idOf(a)
         const hasil = await validasiPendaftaran({
-          schoolId, noKP: atlet.noKP, tarikhLahir: atlet.tarikhLahir, jantina: atlet.jantina,
+          schoolId, noKP: atlet.noKP, atletId: idAtlet(atlet), tarikhLahir: atlet.tarikhLahir, jantina: atlet.jantina,
           kodSekolah: atlet.kodSekolah, kejohananId: kejId, aceraId: aid,
           kategoriId: a.kategoriKod, jenisAcara: a.jenisAcara, tahunKejohanan: tahunKej, bypassHeat: false,
         })
@@ -1675,7 +1689,7 @@ function PilihAcaraAtletModal({ atlet, schoolId, kejohanan, tahunKej, kategoriLi
             const isTerbuka = a.isTerbuka || a.kategoriKod === 'TERBUKA'
             tx.set(ref, {
               noBib:       bibPfx + String(lastNum).padStart(bibFmt, '0'),
-              noKP:        atlet.noKP,
+              ...medanIdAtlet(atlet),
               namaAtlet:   atlet.nama,
               ...(atlet.kelas ? { kelas: atlet.kelas } : {}),
               jantina:     atlet.jantina,
@@ -1968,11 +1982,11 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
               <tbody>
                 {filtered.map(a => {
                   const katAuto    = kiraKategori(a.tarikhLahir, a.jantina, tahunKej, kategoriList)
-                  const pRec       = myPendaftaran.find(p => p.noKP === a.noKP)
+                  const pRec       = myPendaftaran.find(p => samaIdAtlet(p, a))
                   const override   = pRec?.kategoriOverride || null
                   const katVal     = override || katAuto || a.kategoriKod || ''
                   return (
-                    <tr key={a.noKP} className={`border-b border-gray-50 hover:bg-gray-50/50 transition-colors ${!a.isAktif?'opacity-50':''}`}>
+                    <tr key={idAtlet(a)} className={`border-b border-gray-50 hover:bg-gray-50/50 transition-colors ${!a.isAktif?'opacity-50':''}`}>
                       {PAKAI_BIB && (
                         <td className="px-3 py-2.5">
                           <span className="text-[10px] font-black font-mono text-[#003399] bg-blue-50 px-2 py-0.5 rounded">{a.noBib || '—'}</span>
@@ -2150,7 +2164,7 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
   const [filterJenis,   setFilterJenis]   = useState('semua')
 
   // Inline daftar state — per acara
-  const [inlineSelected, setInlineSelected] = useState({}) // { aceraId: Set(noKP) }
+  const [inlineSelected, setInlineSelected] = useState({}) // { aceraId: Set(idAtlet) }
   const [inlineSaving,   setInlineSaving]   = useState({}) // { aceraId: bool }
   const [inlineErr,      setInlineErr]      = useState({}) // { aceraId: string }
 
@@ -2389,13 +2403,13 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                   const _katObj2  = kategoriList.find(k => (k.kod || k.id) === acara.kategoriKod)
                   const pasukanSediaInline = [...new Set(pesertaSek.map(p => p.pasukanRelay || 'A'))]
                   const pasukanSediaTambah = PASUKAN_LABELS.find(l => !pasukanSediaInline.includes(l)) || null
-                  const sudahDaftar = pesertaSek.map(p => p.noKP)
+                  const sudahDaftar = pesertaSek.map(p => idAtlet(p))
                   const isAcaraTerbuka2 = acara.isTerbuka || acara.kategoriKod === 'TERBUKA'
                   const atletLayak  = atletSekolah.filter(a => {
                     if (a.isAktif === false) return false
-                    if (sudahDaftar.includes(a.noKP)) return false
+                    if (sudahDaftar.includes(idAtlet(a))) return false
                     if (!['C','Campuran'].includes(acara.jantina) && a.jantina !== acara.jantina) return false
-                    const pRecAtlet   = pendaftaranList.find(p => p.noKP === a.noKP)
+                    const pRecAtlet   = pendaftaranList.find(p => samaIdAtlet(p, a))
                     const overrideKat = pRecAtlet?.kategoriOverride || null
                     // Atlet mungkin layak >1 kategori seumur (cth. PPKI: BDP12/BLP12/BPP12)
                     const katLayak = overrideKat
@@ -2417,10 +2431,10 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                   // Relay: max pilih = saiz + simpanan satu pasukan (bukan total)
                   const maxPilihInline = isRelayAcara2 ? relayInfo2.saiz + relayInfo2.simpanan : slotBaki2
 
-                  function toggleAtlet(noKP) {
+                  function toggleAtlet(id) {
                     setInlineSelected(prev => {
                       const s = new Set(prev[aceraId] || [])
-                      s.has(noKP) ? s.delete(noKP) : s.add(noKP)
+                      s.has(id) ? s.delete(id) : s.add(id)
                       return { ...prev, [aceraId]: s }
                     })
                   }
@@ -2458,8 +2472,8 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                       const bibFmt = Number(sklData.bibFormat) || 3
 
                       // Build in-memory pendaftaran map — kemas kini setiap kali simpan
-                      const pendLiveByKP = {}
-                      pendSnap.docs.forEach(d => { const p = d.data(); if (p.noKP) pendLiveByKP[p.noKP] = p })
+                      const pendLiveById = {}
+                      pendSnap.docs.forEach(d => { const p = { id: d.id, ...d.data() }; if (idAtlet(p)) pendLiveById[idAtlet(p)] = p })
 
                       // Kira lastNum dari counter + existing bibs
                       const noBibSedia = pendSnap.docs.map(d => d.data().noBib).filter(Boolean)
@@ -2495,11 +2509,11 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                       }
 
                       // Kuota L/P acara campuran (data pendaftaran TERKINI dari pendSnap)
-                      const jantinaOf = noKP => atletSekolah.find(a => a.noKP === noKP)?.jantina
+                      const jantinaOf = id => atletSekolah.find(a => idAtlet(a) === id)?.jantina
                       const mesejKuota = semakKuotaJantina(acara, {
                         sediaAda: pendSnap.docs.map(d => d.data())
                           .filter(p => (p.acaraIds || []).includes(aceraId) && p.kodSekolah === kodSekolah)
-                          .map(p => p.jantina || jantinaOf(p.noKP)),
+                          .map(p => p.jantina || jantinaOf(idAtlet(p))),
                         dipilih: [...selSet].map(jantinaOf),
                       })
                       if (mesejKuota) {
@@ -2511,19 +2525,19 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                       // ── Validate semua dulu (in-memory) — baru batch write ──
                       const batchOps = [] // { type: 'update'|'set', ref, data }
 
-                      for (const noKP of selSet) {
-                        const atlet = atletSekolah.find(a => a.noKP === noKP)
+                      for (const id of selSet) {
+                        const atlet = atletSekolah.find(a => idAtlet(a) === id)
                         if (!atlet) continue
 
                         // GATE 4 — jantina (semak semula, bukan hanya harap filter checkbox awal)
                         if (!['C', 'Campuran'].includes(acara.jantina) && atlet.jantina !== acara.jantina) {
-                          setInlineErr(p => ({ ...p, [aceraId]: `${atlet.nama || noKP} — jantina tidak sepadan dengan acara ini.` }))
+                          setInlineErr(p => ({ ...p, [aceraId]: `${atlet.nama || id} — jantina tidak sepadan dengan acara ini.` }))
                           setInlineSaving(p => ({ ...p, [aceraId]: false }))
                           return
                         }
 
                         // GATE 3 — kelayakan umur (semak semula, bukan hanya harap filter checkbox awal)
-                        const pSediaKat = pendLiveByKP[noKP]
+                        const pSediaKat = pendLiveById[id]
                         const overrideKatCheck = pSediaKat?.kategoriOverride || null
                         if (!overrideKatCheck) {
                           const katLayakCheck = senaraiKategoriLayak(atlet.tarikhLahir, atlet.jantina, tahunKej, kategoriList).map(k => k.kod)
@@ -2531,16 +2545,16 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                             ? (acara.kategoriTerbuka || []).length === 0 || katLayakCheck.some(kod => (acara.kategoriTerbuka || []).includes(kod))
                             : katLayakCheck.includes(acara.kategoriKod)
                           if (!layakUntukAcaraIni) {
-                            setInlineErr(p => ({ ...p, [aceraId]: `${atlet.nama || noKP} — tidak layak umur/kategori untuk acara ini.` }))
+                            setInlineErr(p => ({ ...p, [aceraId]: `${atlet.nama || id} — tidak layak umur/kategori untuk acara ini.` }))
                             setInlineSaving(p => ({ ...p, [aceraId]: false }))
                             return
                           }
                         }
 
                         // GATE 6 — duplikasi
-                        const pSedia = pendLiveByKP[noKP]
+                        const pSedia = pendLiveById[id]
                         if (pSedia && (pSedia.acaraIds || []).includes(aceraId)) {
-                          setInlineErr(p => ({ ...p, [aceraId]: `${atlet.nama || noKP} — sudah berdaftar untuk acara ini.` }))
+                          setInlineErr(p => ({ ...p, [aceraId]: `${atlet.nama || id} — sudah berdaftar untuk acara ini.` }))
                           setInlineSaving(p => ({ ...p, [aceraId]: false }))
                           return
                         }
@@ -2559,7 +2573,7 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                           ? acara.kategoriKod
                           : katLayakAtlet[0] || null
                         if (!katAtlet) {
-                          setInlineErr(p => ({ ...p, [aceraId]: `${atlet.nama || noKP} — kategori tidak dapat ditentukan. Semak tarikh lahir.` }))
+                          setInlineErr(p => ({ ...p, [aceraId]: `${atlet.nama || id} — kategori tidak dapat ditentukan. Semak tarikh lahir.` }))
                           setInlineSaving(p => ({ ...p, [aceraId]: false }))
                           return
                         }
@@ -2567,7 +2581,7 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                         const hadIndividu = katObj?.hadAcaraIndividu ?? 3
                         const hadBeregu   = katObj?.hadAcaraBeregu   ?? 2
                         const had1 = acaraBaruIsIndividu ? hadIndividu : hadBeregu
-                        const semuaAcaraIds = (pendLiveByKP[noKP]?.acaraIds || [])
+                        const semuaAcaraIds = (pendLiveById[id]?.acaraIds || [])
                         let bilanganIndividu = 0, bilanganBeregu = 0
                         semuaAcaraIds.forEach(id => {
                           const aDoc = acaraList.find(a => a.id === id)
@@ -2578,7 +2592,7 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                         const semasa1 = acaraBaruIsIndividu ? bilanganIndividu : bilanganBeregu
                         if (semasa1 >= had1) {
                           const jenis = acaraBaruIsIndividu ? 'individu' : 'berkumpulan'
-                          setInlineErr(p => ({ ...p, [aceraId]: `${atlet.nama || noKP} — had ${had1} acara ${jenis} sudah penuh (Kat ${katAtlet}).` }))
+                          setInlineErr(p => ({ ...p, [aceraId]: `${atlet.nama || id} — had ${had1} acara ${jenis} sudah penuh (Kat ${katAtlet}).` }))
                           setInlineSaving(p => ({ ...p, [aceraId]: false }))
                           return
                         }
@@ -2586,18 +2600,18 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                         // Queue batch op
                         const overrideKat = pSedia?.kategoriOverride || null
                         const katEfektif = overrideKat || katAtlet
-                        const pendRef = doc(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'pendaftaran', noKP)
+                        const pendRef = doc(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'pendaftaran', pSedia?.id || id)
                         if (pSedia) {
                           const acaraIds = [...new Set([...(pSedia.acaraIds || []), aceraId])]
                           const updateData = { acaraIds, updatedAt: serverTimestamp() }
                           if (isRelayAcara2) { updateData.pasukanRelay = pasukanUntukBatch; updateData.isRelay = true }
                           batchOps.push({ type: 'update', ref: pendRef, data: updateData })
-                          pendLiveByKP[noKP] = { ...pSedia, acaraIds, ...(isRelayAcara2 ? { pasukanRelay: pasukanUntukBatch } : {}) }
+                          pendLiveById[id] = { ...pSedia, acaraIds, ...(isRelayAcara2 ? { pasukanRelay: pasukanUntukBatch } : {}) }
                         } else {
                           lastNum++
                           const noBib = bibPfx + String(lastNum).padStart(bibFmt, '0')
                           batchOps.push({ type: 'set', ref: pendRef, data: {
-                            noBib, noKP: atlet.noKP, namaAtlet: atlet.nama,
+                            noBib, ...medanIdAtlet(atlet), namaAtlet: atlet.nama,
                             ...(atlet.kelas ? { kelas: atlet.kelas } : {}),
                             jantina: atlet.jantina, tarikhLahir: atlet.tarikhLahir,
                             kodSekolah: atlet.kodSekolah,
@@ -2608,7 +2622,7 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                             ...(isRelayAcara2 ? { pasukanRelay: pasukanUntukBatch } : {}),
                             createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
                           }})
-                          pendLiveByKP[noKP] = { noKP, acaraIds: [aceraId] }
+                          pendLiveById[id] = { id, acaraIds: [aceraId] }
                         }
                         bilanganAcara++
                       }
@@ -2721,16 +2735,16 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                               <div className="space-y-1">
                                 {atletLayak.map(a => {
                                   const kat = isAcaraTerbuka2 ? null : kiraKategori(a.tarikhLahir, a.jantina, tahunKej, kategoriList)
-                                  const isChosen   = selSet.has(a.noKP)
+                                  const isChosen   = selSet.has(idAtlet(a))
                                   const willExceed = !isChosen && selSet.size >= maxPilihInline
                                   const isAcaraBaruIndividu = !acaraIsKumpulan(acara)
-                                  const kuota = kiraKuotaAtletLocal(a.noKP, isAcaraBaruIndividu, a.tarikhLahir, a.jantina, tahunKej, pendaftaranList, acaraList, kategoriList)
+                                  const kuota = kiraKuotaAtletLocal(idAtlet(a), isAcaraBaruIndividu, a.tarikhLahir, a.jantina, tahunKej, pendaftaranList, acaraList, kategoriList)
                                   const kuotaPenuh = kuota.penuh && !isChosen
                                   const isDisabled = willExceed || kuotaPenuh
                                   return (
-                                    <div key={a.noKP}>
+                                    <div key={idAtlet(a)}>
                                       <button type="button"
-                                        onClick={() => !isDisabled && toggleAtlet(a.noKP)}
+                                        onClick={() => !isDisabled && toggleAtlet(idAtlet(a))}
                                         disabled={isDisabled}
                                         className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg border transition-all ${
                                           isChosen    ? 'border-[#003399] bg-blue-50'
@@ -3217,8 +3231,8 @@ export default function PengurusDashboard() {
       map[aid] = myPendaftaran
         .filter(p => (p.acaraIds || []).includes(aid))
         .map(p => {
-          const atlet = atletSekolah.find(x => x.noKP === p.noKP)
-          return { ...p, namaAtlet: atlet?.nama || p.noKP, noBib: atlet?.noBib || p.noBib || '—' }
+          const atlet = atletSekolah.find(x => samaIdAtlet(x, p))
+          return { ...p, namaAtlet: atlet?.nama || p.namaAtlet || idAtlet(p), noBib: atlet?.noBib || p.noBib || '—' }
         })
     })
     return map
@@ -3390,10 +3404,10 @@ export default function PengurusDashboard() {
           ) : (
             atletSekolah.map(a => {
               const kat      = kiraKategori(a.tarikhLahir, a.jantina, tahunKej, kategoriList)
-              const pRec     = myPendaftaran.find(p => p.noKP === a.noKP)
+              const pRec     = myPendaftaran.find(p => samaIdAtlet(p, a))
               const acaraIds = pRec?.acaraIds || []
               return (
-                <div key={a.noKP} className="bg-white rounded-xl border border-gray-100 shadow-sm px-4 py-3">
+                <div key={idAtlet(a)} className="bg-white rounded-xl border border-gray-100 shadow-sm px-4 py-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3 min-w-0">
                       {PAKAI_BIB && <span className="text-[9px] font-black font-mono text-[#003399] bg-blue-50 px-1.5 py-0.5 rounded shrink-0">{a.noBib || '—'}</span>}
@@ -3473,14 +3487,14 @@ export default function PengurusDashboard() {
       const rows = []
       let bil = 1
       atletSekolah
-        .filter(a => { const p = myPendaftaran.find(x => x.noKP === a.noKP); return p && (p.acaraIds || []).length > 0 })
+        .filter(a => { const p = myPendaftaran.find(x => samaIdAtlet(x, a)); return p && (p.acaraIds || []).length > 0 })
         .forEach(a => {
-          const pRec     = myPendaftaran.find(p => p.noKP === a.noKP)
+          const pRec     = myPendaftaran.find(p => samaIdAtlet(p, a))
           const acaraIds = pRec?.acaraIds || []
           const noBib    = a.noBib || pRec?.noBib || '—'
           const kat      = pRec?.kategoriOverride || pRec?.kategoriKod || kiraKategori(a.tarikhLahir, a.jantina, tahunKej, kategoriList) || '—'
           const acNama   = acaraIds.map(id => acaraMap[id]?.namaAcara || id).join(', ') || '—'
-          rows.push([bil++, noBib, a.nama, a.noKP, a.jantina, kat, acNama])
+          rows.push([bil++, noBib, a.nama, a.noKP || '—', a.jantina, kat, acNama])
         })
       let senaraiHead = [['#', 'Nombor Badan', 'Nama Penuh', 'No. KP', 'J', 'Kat', 'Acara Didaftarkan']]
       let senaraiBody = rows

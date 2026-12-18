@@ -306,9 +306,14 @@ export default function Login() {
       </div>
 
       <div className="mt-6 flex flex-col items-center gap-3">
-        <Link to={slugTenant ? `/login/pencatat?from=${encodeURIComponent(slugTenant)}` : '/login/pencatat'} state={location.state} className="text-xs text-white/60 hover:text-white/90 transition-colors font-semibold">
-          Log masuk sebagai Pencatat / Urusetia →
-        </Link>
+        {/* Pencatat log masuk di landing tenant (slug wajib) — /login/pencatat sudah dibuang */}
+        {slugTenant ? (
+          <Link to={`/${slugTenant}`} state={{ bukaPencatat: true }} className="text-xs text-white/60 hover:text-white/90 transition-colors font-semibold">
+            Log masuk sebagai Pencatat / Urusetia →
+          </Link>
+        ) : (
+          <p className="text-xs text-white/50 text-center">Pencatat / Urusetia: log masuk melalui halaman sekolah anda (Login Staff)</p>
+        )}
         <Link to={slugTenant ? `/${slugTenant}` : '/'} className="text-xs text-white/40 hover:text-white/70 transition-colors">
           ← Kembali ke Laman Utama
         </Link>

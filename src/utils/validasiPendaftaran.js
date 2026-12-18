@@ -9,7 +9,7 @@
  *
  * GP Multi-tenant: SEMUA path mesti guna tenants/{schoolId}/...
  *
- * GATE 1 — key: noKP
+ * GATE 1 — key: murid (noKP / atletId)
  *   Had: kategori/{kategoriId}.hadAcaraIndividu + hadAcaraBeregu
  *   Semak bilangan acara individu & relay yang atlet sudah daftar.
  *
@@ -17,19 +17,19 @@
  *   Had: acara/{aceraId}.hadAtletPerSekolah
  *   Semak bilangan atlet yang sudah daftar acara yang sama.
  *
- * GATE 3 — key: noKP + tarikhLahir
+ * GATE 3 — key: murid + tarikhLahir
  *   Had: kategori/{kategoriId}.tahunLahirMin + tahunLahirMax
  *   Kira dari TAHUN LAHIR sahaja (standard WA — bukan tarikh tepat).
  *
- * GATE 4 — key: noKP + jantina
+ * GATE 4 — key: murid + jantina
  *   Sumber: atlet/{atletId}.jantina vs acara.jantina dari Firestore
  *
  * GATE 5 — skip dalam GP (semua atlet dalam tenant sama → tiada cross-school issue)
  *
- * GATE 6 — key: noKP + aceraId + kejohananId
+ * GATE 6 — key: murid + aceraId + kejohananId
  *   Duplikasi: semak pendaftaran wujud untuk kombinasi ini.
  *
- * GATE 7 — key: noKP + jadualId
+ * GATE 7 — key: murid + jadualId
  *   Sumber: doc acara (tarikhAcara + masa), overlay jadual/{aceraId} jika wujud.
  *
  * GATE 8 — key: aceraId + kejohananId
@@ -47,6 +47,7 @@ import {
   collection, query, where,
   getDocs, getDoc, doc, getCountFromServer,
 } from 'firebase/firestore'
+import { idAtlet, medanCariAtlet } from './atletIdUtils'
 
 // ─── Path Helpers ─────────────────────────────────────────────────────────────
 
@@ -64,6 +65,12 @@ function acaraPath(schoolId, kejId, acaraId) {
 
 function pendCol(schoolId, kejId) {
   return collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran')
+}
+
+// Pendaftaran milik murid — kunci = { noKP, atletId } (lihat atletIdUtils)
+function pendAtletQuery(schoolId, kejId, kunci) {
+  const [medan, nilai] = medanCariAtlet(kunci)
+  return query(pendCol(schoolId, kejId), where(medan, '==', nilai))
 }
 
 function atletPath(schoolId, atletId) {
@@ -101,7 +108,7 @@ function tambahMinit(masa, minit) {
 //
 // Ini memastikan acara OPEN dikira dalam had atlet yang sama.
 
-async function gate1_hadAcaraAtlet(schoolId, noKP, kejohananId, acaraBaruIsIndividu, tarikhLahir, jantina, tahunKejohanan, kategoriIdAcara = null) {
+async function gate1_hadAcaraAtlet(schoolId, kunci, kejohananId, acaraBaruIsIndividu, tarikhLahir, jantina, tahunKejohanan, kategoriIdAcara = null) {
   // ── Cari kategori atlet dari tarikhLahir+jantina ──────────────────────────
   const kategoriSnap = await getDocs(katCol(schoolId, kejohananId))
   const semuaKategori = kategoriSnap.docs.map(d => ({ kod: d.id, ...d.data() }))
@@ -135,7 +142,7 @@ async function gate1_hadAcaraAtlet(schoolId, noKP, kejohananId, acaraBaruIsIndiv
 
   // ── Semak pendaftaran atlet dalam kejohanan ini ───────────────────────────
   const pendSnap = await getDocs(
-    query(pendCol(schoolId, kejohananId), where('noKP', '==', noKP))
+    pendAtletQuery(schoolId, kejohananId, kunci)
   )
 
   const semuaAceraIds = []
@@ -230,9 +237,9 @@ async function gate2_hadAtletSekolah(schoolId, kodSekolah, aceraId, kejohananId)
 //   - Tidak boleh daftar acara kategori asal
 //   - Gate 3 (umur) diskip untuk kategori override
 
-async function gateOverrideKategori(schoolId, noKP, aceraId, kejohananId, kategoriId) {
+async function gateOverrideKategori(schoolId, kunci, aceraId, kejohananId, kategoriId) {
   const pendSnap = await getDocs(
-    query(pendCol(schoolId, kejohananId), where('noKP', '==', noKP))
+    pendAtletQuery(schoolId, kejohananId, kunci)
   )
   if (pendSnap.empty) return { valid: true, override: null }
 
@@ -303,8 +310,8 @@ async function gate3_kelayakanUmur(schoolId, tarikhLahir, kategoriId, kejohananI
 
 // ─── GATE 4 — Jantina ─────────────────────────────────────────────────────────
 
-async function gate4_jantina(schoolId, noKP, aceraId, kejohananId) {
-  const atletDoc = await getDoc(atletPath(schoolId, noKP))
+async function gate4_jantina(schoolId, kunci, aceraId, kejohananId) {
+  const atletDoc = await getDoc(atletPath(schoolId, idAtlet(kunci)))
   if (!atletDoc.exists()) {
     return {
       valid: false,
@@ -359,9 +366,9 @@ async function gate5_kategoriSekolah() {
 
 // ─── GATE 6 — Duplikasi ───────────────────────────────────────────────────────
 
-async function gate6_duplikasi(schoolId, noKP, aceraId, kejohananId) {
+async function gate6_duplikasi(schoolId, kunci, aceraId, kejohananId) {
   const pendSnap = await getDocs(
-    query(pendCol(schoolId, kejohananId), where('noKP', '==', noKP))
+    pendAtletQuery(schoolId, kejohananId, kunci)
   )
 
   const sudahDaftar = pendSnap.docs.some(d => (d.data().acaraIds || []).includes(aceraId))
@@ -404,7 +411,7 @@ async function bacaJadualAcara(schoolId, kejId, acaraId) {
   }
 }
 
-async function gate7_konflikJadual(schoolId, noKP, aceraId, kejohananId) {
+async function gate7_konflikJadual(schoolId, kunci, aceraId, kejohananId) {
   const jadualBaru = await bacaJadualAcara(schoolId, kejohananId, aceraId)
   if (!jadualBaru.tarikhAcara || !jadualBaru.masaMula) return { valid: true }
   if (jadualBaru.statusJadual === 'batal') return { valid: true }
@@ -414,7 +421,7 @@ async function gate7_konflikJadual(schoolId, noKP, aceraId, kejohananId) {
   const endBaru = startBaru + jadualBaru.masaJangka
 
   const pendSnap = await getDocs(
-    query(pendCol(schoolId, kejohananId), where('noKP', '==', noKP))
+    pendAtletQuery(schoolId, kejohananId, kunci)
   )
 
   const semuaAceraIds = []
@@ -480,7 +487,8 @@ async function gate8_heatSudahDijana(schoolId, aceraId, kejohananId) {
  *
  * @param {object} params
  * @param {string} params.schoolId         - ID tenant (schoolId dari userData)
- * @param {string} params.noKP             - No. Kad Pengenalan atlet
+ * @param {string} params.noKP             - No. Kad Pengenalan atlet (data lama / murid ber-KP)
+ * @param {string} params.atletId          - ID murid (murid tanpa KP) — salah satu noKP/atletId wajib
  * @param {string} params.tarikhLahir      - Tarikh lahir atlet (YYYY-MM-DD)
  * @param {string} params.kodSekolah       - Kod sekolah/pasukan atlet
  * @param {string} params.kejohananId      - ID kejohanan
@@ -495,6 +503,7 @@ async function gate8_heatSudahDijana(schoolId, aceraId, kejohananId) {
 export async function validasiPendaftaran({
   schoolId,
   noKP,
+  atletId,
   tarikhLahir,
   jantina,
   kodSekolah,
@@ -506,6 +515,7 @@ export async function validasiPendaftaran({
   bypassHeat = false,
 }) {
   let result
+  const kunci = { noKP, atletId }
 
   // GATE 1 — Had acara per atlet (individu + berkumpulan)
   const acaraBaruDoc = await getDoc(acaraPath(schoolId, kejohananId, aceraId))
@@ -537,11 +547,11 @@ export async function validasiPendaftaran({
   }
 
   // GATE OVERRIDE — semak kategoriOverride dulu sebelum gate lain
-  const overrideResult = await gateOverrideKategori(schoolId, noKP, aceraId, kejohananId, kategoriId)
+  const overrideResult = await gateOverrideKategori(schoolId, kunci, aceraId, kejohananId, kategoriId)
   if (!overrideResult.valid) return overrideResult
   const hasOverride = !!overrideResult.override
 
-  result = await gate1_hadAcaraAtlet(schoolId, noKP, kejohananId, acaraBaruIsIndividu, tarikhLahir, jantina, tahunKejohanan, kategoriId)
+  result = await gate1_hadAcaraAtlet(schoolId, kunci, kejohananId, acaraBaruIsIndividu, tarikhLahir, jantina, tahunKejohanan, kategoriId)
   if (!result.valid) return result
 
   // GATE 2 — Had atlet per sekolah per acara
@@ -555,7 +565,7 @@ export async function validasiPendaftaran({
   }
 
   // GATE 4 — Jantina match
-  result = await gate4_jantina(schoolId, noKP, aceraId, kejohananId)
+  result = await gate4_jantina(schoolId, kunci, aceraId, kejohananId)
   if (!result.valid) return result
 
   // GATE KUOTA — acara campuran individu: maks L / P setiap sekolah (acara.kuotaJantina).
@@ -563,7 +573,7 @@ export async function validasiPendaftaran({
   if (acaraBaruData.kuotaJantina && !acaraIsKumpulan(acaraBaruData)) {
     const pendSek = await getDocs(query(pendCol(schoolId, kejohananId), where('kodSekolah', '==', kodSekolah)))
     const sediaAda = pendSek.docs.map(d => d.data())
-      .filter(p => (p.acaraIds || []).includes(aceraId) && p.noKP !== noKP)
+      .filter(p => (p.acaraIds || []).includes(aceraId) && idAtlet(p) !== idAtlet(kunci))
       .map(p => p.jantina)
     const mesej = semakKuotaJantina(acaraBaruData, { sediaAda, dipilih: [jantina] })
     if (mesej) return { valid: false, gate: 'GATE_KUOTA', mesej, had: 0, semasa: 0 }
@@ -574,12 +584,12 @@ export async function validasiPendaftaran({
   if (!result.valid) return result
 
   // GATE 6 — Duplikasi check
-  result = await gate6_duplikasi(schoolId, noKP, aceraId, kejohananId)
+  result = await gate6_duplikasi(schoolId, kunci, aceraId, kejohananId)
   if (!result.valid) return result
 
   // GATE 7 — Konflik jadual (warn sahaja — tidak sekat)
   let gate7Warning = null
-  result = await gate7_konflikJadual(schoolId, noKP, aceraId, kejohananId)
+  result = await gate7_konflikJadual(schoolId, kunci, aceraId, kejohananId)
   if (result.warning) gate7Warning = result.warning
 
   // GATE 8 — Heat sudah dijana (pendaftaran ditutup) — skip jika bypass aktif

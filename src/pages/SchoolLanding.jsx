@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import {
   collection, doc, query, getDocs, getDoc,
   orderBy, limit, where, updateDoc, serverTimestamp,
@@ -1218,6 +1218,7 @@ function TabMedalTally({ schoolId, kejId, bilKed = 3, namaKej, tarikhMula, tarik
 export default function SchoolLanding() {
   const { slug }   = useParams()
   const navigate   = useNavigate()
+  const location   = useLocation()
 
   const [sekolah,  setSekolah]  = useState(null)
   const [kej,      setKej]      = useState(null)
@@ -1271,13 +1272,14 @@ export default function SchoolLanding() {
   const [activeKatRekod,  setActiveKatRekod]  = useState('')
 
   // UI modals
-  const [staffModal,    setStaffModal]    = useState(false)
+  // state.bukaPencatat — dari Login.jsx "Log masuk sebagai Pencatat" (route /login/pencatat dibuang 737b126)
+  const [staffModal,    setStaffModal]    = useState(() => !!location.state?.bukaPencatat)
   const [lupaPinModal,  setLupaPinModal]  = useState(false)
   const [printingPdf,   setPrintingPdf]   = useState(false)
 
   // Pencatat login
   const { loginPencatat } = useAuth()
-  const [showPencatatForm, setShowPencatatForm] = useState(false)
+  const [showPencatatForm, setShowPencatatForm] = useState(() => !!location.state?.bukaPencatat)
   const [pencatatKod,      setPencatatKod]      = useState('')
   const [pencatatPin,      setPencatatPin]      = useState('')
   const [pencatatErr,      setPencatatErr]      = useState('')

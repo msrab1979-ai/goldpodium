@@ -1,6 +1,6 @@
 # KAJIAN — Sistem ID Murid Tanpa No KP (PDPA)
 
-Tarikh: 2026-12-18 · Status: **F0 SIAP (B1, B2, B7 dibaiki + deployed)** · F1–F5 menunggu keputusan user
+Tarikh: 2026-12-18 · Status: **F0 + F2 SIAP (deployed)** · F1, F3–F5 menunggu keputusan user
 Skop: dari PP daftar murid → acara → start list → keputusan → pingat → sijil → olahragawan → rekod → majlis tamat.
 
 ---
@@ -248,3 +248,54 @@ Setiap fasa: ujian → deploy → smoke test → baru fasa seterusnya.
   pembina-acara 40 · jadual 19 · final-auto 26 · matriks-ubah 22 · multitenant-rules 30 ·
   pulih-sesi-rules 24 · anon-race 11. `test-r1-race` perlu emulator rules terbuka (seperti
   didokumen) — postRasmiUtils tidak disentuh.
+
+---
+
+## 9. Ujian E2E browser — murid TANPA No KP (2026-12-18, emulator, tiada kod diubah)
+Data: 2 sekolah, 12 murid L12 (6 ber-KP kawalan, 6 ID `SKA-0001` tanpa medan noKP),
+100M saringan_sf (3 heat × 4 lorong) → Final #103, Lompat Jauh #102 terus final.
+
+| Langkah | Ber-KP | Tanpa KP | Bukti |
+|---|---|---|---|
+| PP senarai atlet | ✅ | ⚠️ amaran React "unique key" (`key={a.noKP}`) | konsol TabAtlet |
+| PP Pilih Acara (modal) | ✅ | 🔴 CRASH `doc()` undefined — `PengurusDashboard.jsx` `simpan` | konsol, butang tersangkut "Menyimpan…" |
+| PP Daftar Acara (tab) | ✅ | 🔴 tanda 1 → SEMUA murid tanpa KP ikut ditanda; Daftar → ralat `indexOf` | skrin merah |
+| PP paparan acara murid | ✅ | 🔴 AIMAN/AZRI papar acara ADAM (`find(p.noKP === a.noKP)`) | skrin |
+| Admin StartList kira + Jana Heat | ✅ | ✅ 12 peserta, 3 heat, nama/BIB/sekolah betul | DB heat: tiada noKP |
+| Pencatat keputusan 3 heat | ✅ | ✅ | — |
+| Pilih finalis + Jana Final | ✅ | ✅ (overflow "TIADA LORONG" berfungsi) | — |
+| Keputusan Final + Lompat Jauh | ✅ | ✅ | — |
+| medal_tally + mata_olahragawan | ✅ | ✅ tepat 100% (SKA 1E1P2G, SKB 1E1P; ADAM 8, BUDI 5, BOB 4, ALI 4) | DB, tiada noKP |
+| Rekod (RBK) | ✅ | ✅ lencana RBK BUDI ID | halaman awam |
+| Olahragawan ranking + Pilih | ✅ | ✅ | skrin |
+| Halaman awam keputusan + pingat | ✅ | ✅ | skrin |
+| Sijil PP | — | belum diuji (tenant ujian tiada templat) — kod guna doc id / noBib | — |
+
+**Kesimpulan:** ZON B (heat → majlis) LULUS penuh untuk murid tanpa KP. ZON A (PP daftar) GAGAL —
+4 isu di `PengurusDashboard.jsx` (+ `validasiPendaftaran.js` where noKP) = skop sebenar F2.
+
+**Penemuan lain (tiada kaitan KP):** `Login.jsx` pautan "Log masuk sebagai Pencatat" → `/login/pencatat`
+tetapi route itu sudah dibuang (737b126) → kembali ke `/login`. Pencatat sebenar log masuk melalui
+modal Login Staff di landing tenant.
+
+---
+
+## 10. Log F2 (2026-12-18) — zon daftar guna ID murid
+- `src/utils/atletIdUtils.js`: `idAtlet` (atletId → noKP → doc id), `samaIdAtlet` (kosong ≠ kosong),
+  `medanCariAtlet` (query pendaftaran: noKP jika ada, else atletId), `medanIdAtlet` (tulis atletId +
+  noKP HANYA jika wujud). Data lama: idAtlet = noKP = doc ID → tingkah laku sama.
+- `validasiPendaftaran.js`: param baharu `atletId`; gate 1/6/7/override query ikut `medanCariAtlet`,
+  gate 4 baca `atlet/{idAtlet}`, kuota banding `idAtlet`.
+- `PengurusDashboard.jsx`: semua padanan `p.noKP === a.noKP` → `samaIdAtlet`; senarai pilihan, peta
+  pendaftaran, doc ID pendaftaran, kunci React → `idAtlet`; pendaftaran baharu tulis `medanIdAtlet`.
+  AtletModal: murid tanpa KP → medan "ID Murid" (baca sahaja), tiada semakan KP, doc ID kekal.
+  Padam murid guna doc id. Import Excel KEKAL ikut KP (F3).
+- `StartList.jsx` atletBibMap + `kelasUtils.js` peta kelas → `idAtlet`.
+- Pautan "Log masuk sebagai Pencatat" (Login.jsx) → `/{slug}` + `state.bukaPencatat` → SchoolLanding
+  buka borang Pencatat terus. Tanpa slug → teks panduan.
+- **Ujian E2E browser ulangan (emulator):** Pilih Acara murid tanpa KP ✅ (dulu crash) · tab Daftar
+  Acara tanda 1 = 1 ✅ (dulu semua) · paparan acara murid betul ✅ · edit murid tanpa KP (tiada pendua,
+  nama selaras) ✅ · padam murid tanpa KP (hanya miliknya) ✅ · tiada amaran React key ✅ · gate 7
+  kesan konflik untuk kedua-dua jenis ✅ · murid ber-KP modal + tab ✅ · Jana Heat dari pendaftaran PP ✅
+  · pautan pencatat ✅. DB: pendaftaran tanpa KP tiada medan noKP.
+- Ujian: `test-atlet-id.mjs` 21/21 + regresi 285 + rules 65 lulus. Lint: tiada isu baharu.

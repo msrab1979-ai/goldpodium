@@ -25,6 +25,7 @@ import {
   serverTimestamp, query, orderBy, where, writeBatch, deleteField,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { idAtlet } from '../../utils/atletIdUtils'
 import { useAuth } from '../../context/AuthContext'
 import useSchoolId from '../../hooks/useSchoolId'
 import jsPDF from 'jspdf'
@@ -442,7 +443,7 @@ function GenerateModal({ acara, peserta, onClose, onGenerated, sekolahMap = {}, 
             pasukanRelay: p.pasukanRelay || 'A',
             lorong:       p.lorong ?? null,
             ahliPasukan:  (p.ahliPasukan || []).map(a => ({
-              noBib:      atletBibMap[a.noKP] || a.noBib || '',
+              noBib:      atletBibMap[idAtlet(a)] || a.noBib || '',
               namaAtlet:  a.namaAtlet  || '',
               kategoriKod: a.kategoriKod || '',
             })),
@@ -451,7 +452,7 @@ function GenerateModal({ acara, peserta, onClose, onGenerated, sekolahMap = {}, 
             rankDalamHeat: null,
           }) : ({
             // Individu: larian / padang / mass_start
-            noBib:       atletBibMap[p.noKP] || p.noBib,
+            noBib:       atletBibMap[idAtlet(p)] || p.noBib,
             namaAtlet:   p.namaAtlet,
             kodSekolah:  p.kodSekolah,
             namaSekolah: sekolahMap[p.kodSekolah] || p.namaSekolah || p.kodSekolah || '',
@@ -768,7 +769,7 @@ async function generateHeatsForAcara({ acara, pesertaAll, kejohananId, schoolId,
           pasukanRelay: pp.pasukanRelay || 'A',
           lorong:       pp.lorong ?? null,
           ahliPasukan:  (pp.ahliPasukan || []).map(a => ({
-            noBib:       atletBibMap[a.noKP] || a.noBib || '',
+            noBib:       atletBibMap[idAtlet(a)] || a.noBib || '',
             namaAtlet:   a.namaAtlet   || '',
             kategoriKod: a.kategoriKod || '',
           })),
@@ -816,7 +817,7 @@ async function generateHeatsForAcara({ acara, pesertaAll, kejohananId, schoolId,
       fasa: h.fasa, noHeat: h.noHeat, status: 'belum_mula',
       windSpeed: null, isWindLegal: null,
       peserta: h.peserta.map(pp => ({
-        noBib: atletBibMap[pp.noKP] || pp.noBib,
+        noBib: atletBibMap[idAtlet(pp)] || pp.noBib,
         namaAtlet: pp.namaAtlet, kodSekolah: pp.kodSekolah,
         namaSekolah: namaSekolahMap[pp.kodSekolah] || pp.namaSekolah || pp.kodSekolah,
         kategoriKod: pp.kategoriKod || '',
@@ -1105,7 +1106,7 @@ function JanaFinalModal({ acara, heatList, kejohananId, onClose, onGenerated, se
       kodSekolah:    p.kodSekolah,
       pasukanRelay:  p.pasukanRelay || 'A',
       ahliPasukan:   (p.ahliPasukan || []).map(a => ({
-        noBib:       atletBibMap[a.noKP] || a.noBib || '',
+        noBib:       atletBibMap[idAtlet(a)] || a.noBib || '',
         namaAtlet:   a.namaAtlet   || '',
         kategoriKod: a.kategoriKod || '',
       })),
@@ -1470,7 +1471,7 @@ function QuickJanaModal({ acara, kejohananId, onClose, onDone, schoolId = '', at
           fasa: h.fasa, noHeat: h.noHeat, status: 'belum_mula',
           windSpeed: null, isWindLegal: null,
           peserta: h.peserta.map(p => ({
-            noBib: atletBibMap[p.noKP] || p.noBib,
+            noBib: atletBibMap[idAtlet(p)] || p.noBib,
             namaAtlet: p.namaAtlet, kodSekolah: p.kodSekolah,
             namaSekolah: namaSekolahMap[p.kodSekolah] || p.namaSekolah || p.kodSekolah || '',
             kategoriKod: p.kategoriKod || '',
@@ -1635,7 +1636,7 @@ export default function StartList() {
   const [acaraList, setAcaraList]        = useState([])
   const [selectedAcara, setSelectedAcara]= useState(null)
   const [pesertaList, setPesertaList]    = useState([])  // dari pendaftaran
-  const [atletBibMap, setAtletBibMap]    = useState({})  // noKP → noBib (authoritative)
+  const [atletBibMap, setAtletBibMap]    = useState({})  // idAtlet (doc id atlet) → noBib (authoritative)
   const [heatList, setHeatList]          = useState([])  // heat sedia ada
   const [rekodAcara, setRekodAcara]      = useState({ D: null, N: null, K: null })
   const [loading, setLoading]            = useState(false)
