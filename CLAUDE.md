@@ -1,5 +1,38 @@
 # Goldpodium — Claude Code Notes
 
+## ▶ STATUS TERKINI & KERJA SETERUSNYA (kemas kini 2026-12-19 — baca dulu selepas /clear)
+**Siap + deployed hari ini:** ID murid tanpa KP F0→F3 (6358319) · F1 rules PDPA (4786deb) ·
+Superadmin Edit Maklumat sekolah (84ed710). Butiran: `KAJIAN-ID-MURID.md` §8–§12 + seksyen bawah.
+**Menunggu user:**
+1. User uji live: PP + pencatat log masuk (selepas F1 rules) — belum disahkan oleh user.
+2. User uji live Edit Maklumat (84ed710) — **BELUM diuji browser** (user minta deploy terus).
+   Uji pada sekolah ujian dulu: emel (cipta akaun baharu, matikan lama) & slug (URL lama mati).
+**Seterusnya (cadangan susunan):**
+1. Bug sedia ada: StartList pencatat "Tiada acara." selepas F5 dalam tab yang pernah melawat `/login`
+   (BUKAN F1 — ujian A/B rules lama sama). Boleh diulang: /login?from=e2e → pautan Pencatat → log masuk
+   → navigate /{slug}/pencatat/startlist. Sidebar/F5 berikut OK. acaraList kosong tanpa PERMISSION_DENIED.
+2. B4/B5 BIB: prefix unik seluruh tenant (kini per kategori) + nombor BIB atomik (kini max+1 skrin).
+3. F5 pilot ID murid tanpa KP (1 sekolah rumah sukan → 1 daerah).
+4. `tenants/*/users` (kodAkses + pinHash pencatat) baca awam — perlu Cloud Function.
+**Alat ujian:** `VITE_USE_EMULATOR=1 npx vite --port 5188` + `firebase emulators:start --only firestore,auth`
+(Java `/opt/homebrew/opt/openjdk/bin`). Skrip seed (scratchpad sesi lama — tulis semula jika hilang):
+tenant `t_e2e` slug `e2e`, 2 sekolah SKA/SKB, 12 murid (6 KP + 6 ID), acara 101/102/103 via
+`binaDocAcara`; kej perlu `createdAt` untuk SchoolLanding. Tab Chrome baharu TIDAK kongsi login (per-tab).
+Claude TIDAK taip kata laluan/PIN sebenar di live — uji live perlu user log masuk dalam tab kumpulan Claude.
+
+## Superadmin — Edit Maklumat Sekolah (deployed 2026-12-19, 84ed710 — BELUM diuji browser)
+- SuperadminPanel ⋯ → **✏️ Edit Maklumat** → `ModalEditSekolah`: nama sekolah, daerah, nama admin,
+  slug, emel admin.
+- `auth.kemaskiniMaklumatSekolah` (updateDoc tenants). `auth.tukarSlugSekolah`: `janaSlug`, tolak
+  `SLUG_DIKHASKAN` + slug wujud; batch set slugIndex baharu (salin `aktif`) + padam lama + tenants.slug
+  (+ `slugLama`). URL lama MATI — modal wajib tanda kotak faham.
+- `auth.tukarEmelAdmin`: Firebase Auth emel akaun lain TIDAK boleh ditukar dari klien → cipta akaun
+  BAHARU (secondaryAuth, `generateTempPassword`, `mustChangePassword`), `users/{baru}` admin,
+  `users/{lama}.isAktif=false` (+`digantiOleh`), `_private/admin` {adminUid, emelAdmin, emelLama}.
+  Akaun Auth lama kekal (emel lama tak boleh didaftar semula). Gagal cipta = tiada perubahan.
+  Pulih akaun lama: set `users/{lama}.isAktif=true` (Console).
+- Rules sedia ada mencukupi (superadmin tulis users/tenants/_private/slugIndex).
+
 ## Jenis Institusi Dinamik (SIAP + deployed 2026-08-02, commit 907b5e8)
 Tenant urus jenis institusi sendiri — SR/SM/PPKI TIDAK lagi dipaksa. Kejohanan rumah
 sukan boleh guna RUMAH MERAH/BIRU dll.
