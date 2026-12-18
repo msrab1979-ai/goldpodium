@@ -109,6 +109,19 @@ Mockup: artifact "Mockup acara Terbuka" (Pilihan B v4 + Tab Jadual) — user pil
 - Mockup semua skrin di atas: artifact kanvas https://claude.ai/artifact/1NTSudyu2LHDPVhY9XpDLk
   (board PembinaB v4, Jadual, MatriksUbah). Belum diuji dengan data tenant sebenar.
 
+## PP: Pilih Acara ikut murid + Kelas murid (deployed 2026-12-17)
+- Tab Atlet PP: lajur **Acara** + butang "Pilih Acara"/"Ubah" → `PilihAcaraAtletModal`
+  (PengurusDashboard). Hanya acara LAYAK (jantina + kategori) dipapar; tanda = daftar,
+  buang tanda = keluarkan. Setiap tambahan lalu `validasiPendaftaran` satu demi satu.
+  Relay TIDAK di sini (satu `pasukanRelay` per doc) — kekal di tab Daftar Acara.
+  Buang semua + tambah serentak → doc dikekalkan (BIB tidak bertukar).
+- **Kelas** (`atlet.kelas`, disalin `pendaftaran.kelas`, uppercase `kemasKelas`): WAJIB bila
+  mod rumah, disorok mod sekolah. Cadangan datalist, amaran nama sama, amaran kelas vs umur
+  (`semakKelasUmur`). Lajur `kelas` dalam templat/import Excel.
+- Paparan kelas: `utils/kelasUtils.js` peta noBib → kelas (`bacaPetaKelas`, mod rumah sahaja).
+  Start list PDF (StartList + pencatat) + skrin InputKeputusan pencatat + PDF keputusan pencatat.
+  Doc heat TIDAK diubah (`heatsDenganKelas` salinan untuk PDF sahaja). TIDAK di halaman awam.
+
 ## Stack
 - React + Vite + TailwindCSS
 - Firebase Firestore (multi-tenant: `tenants/{schoolId}/...`)

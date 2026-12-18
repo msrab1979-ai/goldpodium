@@ -32,6 +32,7 @@ import autoTable from 'jspdf-autotable'
 import { cariRekodUntukAcara, formatPrestasiRekod, tahunRekod, lokasiRekod } from '../../utils/rekodUtils'
 import { selectFinalists, getFinalistSetup, getJenisTab, serpentineSeed, bandingFinalis, infoWildcardTanpaMasa, bilHeatSaringan, denganBilHeatSF } from '../../utils/finalistUtils'
 import { rollbackPostRasmi } from '../../utils/postRasmiUtils'
+import { bacaPetaKelas, heatsDenganKelas, namaDenganKelas } from '../../utils/kelasUtils'
 import {
   WA_LORONG_KUMPULAN_DEFAULT,
   WA_LORONG_HEAT_REMOVE,
@@ -1719,6 +1720,11 @@ export default function StartList() {
     }).catch(() => {})
   }, [schoolId])
 
+  // Peta kelas murid (mod rumah sahaja) — dipapar dalam start list PDF
+  useEffect(() => {
+    if (schoolId && selectedKej) bacaPetaKelas(schoolId, selectedKej)
+  }, [schoolId, selectedKej])
+
   // Fetch kategori bila selectedKej berubah (per-kejohanan)
   useEffect(() => {
     if (!schoolId || !selectedKej) return
@@ -2158,7 +2164,7 @@ export default function StartList() {
       const jumlahHeatTotal = allHeatsSnap.docs.filter(d => d.data().fasa !== 'final').length
       const pdf = buatStartListPDFUnified({
         acara:     a,
-        heats:     [heat],
+        heats:     heatsDenganKelas([heat]),
         namaKej:   cfg.tajukUtama || namaKej,
         jadual:    jadualMap[aid] || {},
         jumlahHeatTotal,
@@ -2351,7 +2357,7 @@ export default function StartList() {
 
           const body = pesertaHeat.map(p => [
             isPadangAcara ? (p.giliran ?? '—') : (p.lorong ?? '—'),
-            p.namaAtlet || p.nama || '—',
+            namaDenganKelas(p.namaAtlet || p.nama || '—', p.noBib),
             namaSekolahMap[p.kodSekolah] || p.kodSekolah || '—',
             p.noBib || '—',
           ])
@@ -2458,7 +2464,7 @@ export default function StartList() {
       const jumlahHeatTotal = heatList.filter(x => x.fasa !== 'final').length
       const pdf = buatStartListPDFUnified({
         acara:     selectedAcara,
-        heats:     [h],
+        heats:     heatsDenganKelas([h]),
         namaKej:   cfg.tajukUtama || namaKej,
         jadual,
         rekodDNK:  rekodAcara,
@@ -2495,7 +2501,7 @@ export default function StartList() {
       const normalizedHeats = heatList.map(normalizeHeat)
       const pdf = buatStartListPDFUnified({
         acara:     selectedAcara,
-        heats:     normalizedHeats,
+        heats:     heatsDenganKelas(normalizedHeats),
         namaKej:   cfg.tajukUtama || namaKej,
         jadual,
         rekodDNK:  rekodAcara,
@@ -2647,7 +2653,7 @@ export default function StartList() {
           : [['Lorong', 'Nama Atlet', 'Sekolah', 'No. Badan']]
         const body = pesertaHeat.map(p => [
           isPadangAcara ? (p.giliran ?? '—') : (p.lorong ?? '—'),
-          p.namaAtlet || '—',
+          namaDenganKelas(p.namaAtlet || '—', p.noBib),
           namaSekolahMap[p.kodSekolah] || p.kodSekolah || '—',
           p.noBib || '—',
         ])
@@ -2854,7 +2860,7 @@ export default function StartList() {
             : [['Lorong', 'Nama Atlet', 'Sekolah', 'No. Badan']]
           const body = pesertaHeat.map(p => [
             isMassAcara ? (p.giliran ?? '—') : (p.lorong ?? '—'),
-            p.namaAtlet || '—',
+            namaDenganKelas(p.namaAtlet || '—', p.noBib),
             namaSekolahMap[p.kodSekolah] || p.kodSekolah || '—',
             p.noBib || '—',
           ])
@@ -2967,7 +2973,7 @@ export default function StartList() {
           const head = [['Giliran', 'Nama Atlet', 'Sekolah', 'No. Badan', 'Cubaan 1', 'Cubaan 2', 'Cubaan 3', 'Terbaik']]
           const body = pesertaHeat.map(p => [
             p.giliran ?? '—',
-            p.namaAtlet || '—',
+            namaDenganKelas(p.namaAtlet || '—', p.noBib),
             namaSekolahMap[p.kodSekolah] || p.kodSekolah || '—',
             p.noBib || '—',
             '', '', '', '',

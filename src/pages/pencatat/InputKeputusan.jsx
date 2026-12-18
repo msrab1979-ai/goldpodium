@@ -22,6 +22,7 @@ import {
 import { selectFinalists, getFinalistSetup, serpentineSeed, bandingFinalis, infoWildcardTanpaMasa, bilHeatSaringan, denganBilHeatSF } from '../../utils/finalistUtils'
 import { assignLorongFinal, detectJenisLorong, WA_LORONG_KUMPULAN_DEFAULT, deserializeKumpulan, resolveIsLompatTinggi, buatStartListPDFUnified } from '../../utils/startListPdfUtils'
 import { runPostRasmi, rollbackPostRasmi, adaKeputusan, bandingTanpaMasa } from '../../utils/postRasmiUtils'
+import { bacaPetaKelas, kelasBib, namaDenganKelas, heatsDenganKelas } from '../../utils/kelasUtils'
 import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
 import { withPortalView } from '../../hooks/useSchoolId'
@@ -431,7 +432,7 @@ function InputSemuaPeserta({ heats, acara, keputusanSemua, onChange, sekolahMap 
               <span className="text-sm font-black text-gray-800">{p.noBib || '—'}</span>
             </div>
             <div className="px-2 py-2 flex flex-col justify-center min-w-0">
-              <span className="text-sm font-bold text-gray-800 truncate leading-tight">{p.namaAtlet || '—'}</span>
+              <span className="text-sm font-bold text-gray-800 truncate leading-tight">{p.namaAtlet || '—'}{kelasBib(p.noBib) && <span className="font-medium text-gray-500"> · {kelasBib(p.noBib)}</span>}</span>
               <span className="text-[10px] text-gray-400 truncate leading-tight">{sekolahMap[p.kodSekolah] || p.kodSekolah || ''}</span>
             </div>
             <div className="px-1 py-2 flex flex-col items-center justify-center gap-0.5">
@@ -581,7 +582,7 @@ function InputLorong({ acara, heat, keputusan, onChange, onWind, windSpeed, seko
                   className="w-full border border-gray-100 rounded-lg px-1.5 py-2 text-sm font-mono font-bold text-center bg-gray-50 text-gray-700 cursor-default select-none" />
               </div>
               <div className="px-2 py-2 flex flex-col justify-center min-w-0">
-                <p className="text-sm font-semibold text-gray-900 truncate leading-tight">{kp.namaAtlet || '—'}</p>
+                <p className="text-sm font-semibold text-gray-900 truncate leading-tight">{kp.namaAtlet || '—'}{kelasBib(kp.noBib) && <span className="font-medium text-gray-500"> · {kelasBib(kp.noBib)}</span>}</p>
                 <p className="text-xs text-gray-600 truncate leading-tight mt-0.5">
                   {(kp.kodSekolah && (sekolahMap[kp.kodSekolah] || kp.kodSekolah)) || ''}
                 </p>
@@ -797,7 +798,7 @@ function InputPadang({ acara, peserta, keputusan, onChange, sekolahMap = {}, bib
                 </p>
               </div>
               <div className="px-2 py-2.5 flex items-center min-w-0">
-                <p className="text-sm font-semibold text-gray-900 truncate leading-tight">{p.namaAtlet || `#${idx+1}`}</p>
+                <p className="text-sm font-semibold text-gray-900 truncate leading-tight">{p.namaAtlet || `#${idx+1}`}{kelasBib(p.noBib) && <span className="font-medium text-gray-500"> · {kelasBib(p.noBib)}</span>}</p>
               </div>
               <div className="px-2 py-2 flex items-center">
                 <input type="number" step="0.01" min="0"
@@ -908,7 +909,7 @@ function InputMassStart({ acara, heat, keputusan, onChange, sekolahMap = {}, bib
                 className="w-full border border-gray-100 rounded-lg px-1.5 py-2 text-sm font-mono font-bold text-center bg-gray-50 text-gray-700 cursor-default select-none" />
             </div>
             <div className="px-2 py-2 flex flex-col justify-center min-w-0">
-              <p className="text-sm font-semibold text-gray-900 truncate leading-tight">{kp.namaAtlet || '—'}</p>
+              <p className="text-sm font-semibold text-gray-900 truncate leading-tight">{kp.namaAtlet || '—'}{kelasBib(kp.noBib) && <span className="font-medium text-gray-500"> · {kelasBib(kp.noBib)}</span>}</p>
               <p className="text-[10px] text-gray-500 truncate leading-tight mt-0.5">
                 {(kp.kodSekolah && (sekolahMap[kp.kodSekolah] || kp.kodSekolah)) || ''}
               </p>
@@ -1338,6 +1339,7 @@ export default function PencatatInputKeputusan() {
   const [heats,         setHeats]         = useState([])
   const [selectedHeat,  setSelectedHeat]  = useState(null)
   const [heatsLoading,  setHeatsLoading]  = useState(false)
+  const [, setKelasSedia] = useState(0) // render semula selepas peta kelas dimuat
 
   // Input state
   const [keputusan, setKeputusan] = useState({})
@@ -1465,6 +1467,11 @@ export default function PencatatInputKeputusan() {
       }
     }
     load()
+  }, [schoolId, kejId])
+
+  // Peta kelas murid (mod rumah sahaja) — paparan sebelah nama
+  useEffect(() => {
+    if (schoolId && kejId) bacaPetaKelas(schoolId, kejId).then(() => setKelasSedia(t => t + 1))
   }, [schoolId, kejId])
 
   // ── Load heats ──────────────────────────────────────────────────────────────
@@ -2101,7 +2108,7 @@ export default function PencatatInputKeputusan() {
       const kategoriList = Object.entries(kategoriMap).map(([kod, label]) => ({ kod, label }))
       const pdf = buatStartListPDFUnified({
         acara: nextAcara,
-        heats: nextHeats,
+        heats: heatsDenganKelas(nextHeats),
         namaKej: homeCfg?.tajukUtama || kejData?.namaKejohanan || 'Kejohanan Olahraga',
         jadual: {},
         namaSekolahMap: sekolahMap,
@@ -2316,7 +2323,7 @@ export default function PencatatInputKeputusan() {
           }
           return [
             String(p.rankDalamHeat),
-            p.namaAtlet || '—',
+            namaDenganKelas(p.namaAtlet || '—', p.noBib),
             sekolahMap[p.kodSekolah] || p.namaSekolah || p.kodSekolah || '—',
             prestasi,
             statusLabel,

@@ -23,11 +23,12 @@ import {
 import { simpanJadual } from '../../utils/acaraSimpan'
 import { useBelumSimpan } from '../../hooks/useBelumSimpan'
 
-// Slot bukan acara — warna + label sama di senarai jadual dan butang tambah
+// Slot bukan acara — warna + label sama di senarai jadual dan butang tambah.
+// `atas` = slot biasanya sebelum acara bermula → ditambah di atas hari, bukan di bawah.
 const SLOT_PANTAS = [
-  { jenis: 'rehearsal', perkara: 'Rehearsal', minit: 60, label: 'REHEARSAL', cls: 'bg-purple-50 border-purple-200 text-purple-800' },
-  { jenis: 'latihan', perkara: 'Latihan', minit: 60, label: 'LATIHAN', cls: 'bg-purple-50 border-purple-200 text-purple-800' },
-  { jenis: 'perasmian', perkara: 'Perasmian', minit: 30, label: 'PERASMIAN', cls: 'bg-yellow-50 border-yellow-300 text-yellow-900' },
+  { jenis: 'rehearsal', atas: true, perkara: 'Rehearsal', minit: 60, label: 'REHEARSAL', cls: 'bg-purple-50 border-purple-200 text-purple-800' },
+  { jenis: 'latihan', atas: true, perkara: 'Latihan', minit: 60, label: 'LATIHAN', cls: 'bg-purple-50 border-purple-200 text-purple-800' },
+  { jenis: 'perasmian', atas: true, perkara: 'Perasmian', minit: 30, label: 'PERASMIAN', cls: 'bg-yellow-50 border-yellow-300 text-yellow-900' },
   { jenis: 'rehat', perkara: 'Rehat', minit: 20, label: 'REHAT', cls: 'bg-orange-50 border-orange-200 text-orange-900' },
   { jenis: 'solat', perkara: 'Solat', minit: 30, label: 'SOLAT', cls: 'bg-green-50 border-green-200 text-green-900' },
   { jenis: 'hadiah', perkara: 'Majlis Hadiah', minit: 30, label: 'HADIAH', cls: 'bg-amber-50 border-amber-200 text-amber-900' },
@@ -137,8 +138,9 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
   function tambahSlot(h, s) {
     setItems(x => {
       const n = [...x]
+      const awal = n.findIndex(i => i.hari === h)
       const akhir = n.map(i => i.hari).lastIndexOf(h)
-      const pos = akhir >= 0 ? akhir + 1 : n.filter(i => i.hari < h).length
+      const pos = s.atas && awal >= 0 ? awal : akhir >= 0 ? akhir + 1 : n.filter(i => i.hari < h).length
       n.splice(pos, 0, { jenis: 'slot', id: `baru${++slotSeq}`, hari: h, perkara: s.perkara, slotJenis: s.jenis, minit: s.minit })
       return n
     })
