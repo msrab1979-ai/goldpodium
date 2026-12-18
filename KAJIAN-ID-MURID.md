@@ -346,3 +346,19 @@ tahun lahir sahaja (abaikan 1 Jan) ✓ · tenant baharu tanpa KP secara lalai �
 - **Penemuan lain (belum dibaiki):** `tenants/{id}/users` (kodAkses + pinHash pencatat) baca awam —
   diperlukan login pencatat sebelum sesi wujud; perlu Cloud Function untuk tutup. `mata_olahragawan`
   rule `canReadSchool` tidak berkesan (catch-all buka) — tiada KP (noBib), PP sijil pencapaian bergantung.
+
+## 13. F5 Pilot — senarai semak (disediakan 2026-12-19, belum dijalankan)
+Prasyarat siap: F0–F3, F1 rules, B4/B5 BIB (6da8fb3), indeks login pencatat fasa A (b0a9019).
+
+**P0 — SK Sultan Ismail (tenant ujian user, wajib KP asal):**
+1. Admin → Tetapan → Pendaftaran Murid → matikan suis No KP.
+2. Daftar Sekolah: semak TIADA banner amber "Prefix BIB bertindih" (jika ada → edit prefix dulu).
+3. PP: tambah 2 murid tanpa KP (borang) + import 3 murid (templat tanpa KP) → ID `{kod}-000N`, BIB unik.
+4. PP: cuba BIB yang dipegang sekolah lain → mesti ditolak "Nombor Badan sudah digunakan".
+5. Murid KP lama + murid ID baharu → Pilih Acara → admin Jana Heat → pencatat keputusan → Final → pingat.
+6. Halaman awam: keputusan/medal tally betul; tiada No KP di mana-mana paparan awam.
+7. Pencatat: F5 + tutup/buka tab → kekal log masuk (pemulihan sesi dibaiki b0a9019).
+
+**P1 — 1 sekolah rumah sukan sebenar** (tenant baharu, mod rumah, terus tanpa KP): ulang 3–7 dengan
+data sebenar; minta guru sahkan kelas/tahun lahir. **P2 — 1 daerah**: selepas P1 tanpa isu kritikal.
+Kriteria lulus setiap peringkat: tiada BIB/ID bertindih, pingat tepat, tiada ralat merah konsol.
