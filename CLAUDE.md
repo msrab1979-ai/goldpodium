@@ -1570,6 +1570,20 @@ serentak; (4) logout satu tab membunuh SEMUA tab.
   DITOLAK kedua-dua arah. Bukan kelemahan; disahkan dalam ujian rules.
 - **JANGAN** tukar balik `browserLocalPersistence` — clash kembali serta-merta
 
+## ID Murid Tanpa No KP — Kajian + F0 (2026-12-18)
+Kajian penuh: `KAJIAN-ID-MURID.md` (deep/blind check, smoke, pilot, fasa F0–F5).
+- Identiti murid: Zon A (atlet/pendaftaran/gate) guna `noKP`; mulai heat SEMUA guna `noBib`.
+  Cadangan (BELUM dibina, tunggu keputusan user): `atletId = {kodSekolah}-{NNNN}` counter
+  transaction, helper `idAtlet()`, `tahunLahir` + `tarikhLahir` anggaran `-07-01`. 4 digit KP DITOLAK.
+- **F0 SIAP:** B2 `Olahragawan.jsx` `samaAtlet()` (padan noBib; dulu banding noKP undefined →
+  butang Pilih tak berfungsi). B1 `PendaftaranSetup.jsx` ID bersempang + Edit tulis doc asal +
+  toggle acara `merge`. B7 `StartListSetup.jsx` dipadam (kod mati tulis noKP ke heat).
+- **Belum:** F1 tutup baca awam `atlet`/`pendaftaran` (rules — perlu helper baca sesi PP/pencatat),
+  B4/B5 BIB unik seluruh tenant + atomik, F2–F5.
+- Ujian browser tempatan: `VITE_USE_EMULATOR=1 npm run dev` + `firebase emulators:start
+  --only firestore,auth` (Java: `/opt/homebrew/opt/openjdk/bin`). Tab baharu Chrome TIDAK
+  berkongsi login (sesi per-tab) — guna emulator + akaun ujian.
+
 ## Jangan Buat
 - Jangan bina `separuh_akhir` dalam dropdown manual
 - Jangan bagi `grantMedal: true` pada bukan acara `akhir`
@@ -1586,4 +1600,6 @@ serentak; (4) logout satu tab membunuh SEMUA tab.
 - Jangan wajibkan masa untuk keputusan — Kddk sahaja sah (guna `adaKeputusan`);
   jangan tambah wildcard (q) untuk atlet tanpa masa; jangan kembalikan Simpan Draf pencatat
 - Jangan sort finalis guna `(keputusan ?? 999)` — guna `bandingFinalis`
+- Jangan banding atlet ikut `noKP` sahaja dalam data mata_olahragawan/heat — tiada noKP (PDPA);
+  guna `noBib` (lihat `samaAtlet` Olahragawan)
 - **Jangan ubah kod tanpa izin user**

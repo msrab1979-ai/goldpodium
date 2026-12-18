@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app"
-import { getFirestore } from "firebase/firestore"
-import { getAuth, setPersistence, browserSessionPersistence } from "firebase/auth"
+import { getFirestore, connectFirestoreEmulator } from "firebase/firestore"
+import { getAuth, setPersistence, browserSessionPersistence, connectAuthEmulator } from "firebase/auth"
 import { getStorage } from "firebase/storage"
 import { getAnalytics, isSupported } from "firebase/analytics"
 
@@ -18,6 +18,13 @@ const app = initializeApp(firebaseConfig)
 export const db      = getFirestore(app)
 export const auth    = getAuth(app)
 export const storage = getStorage(app)
+
+// Ujian tempatan sahaja: `VITE_USE_EMULATOR=1 npm run dev` → Firestore + Auth emulator.
+// Build produksi tidak set pembolehubah ini, jadi tiada kesan di live.
+if (import.meta.env.VITE_USE_EMULATOR === '1') {
+  connectFirestoreEmulator(db, '127.0.0.1', 8080)
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
+}
 
 // ── Sesi Firebase Auth per-TAB (bukan per-browser) ───────────────────────────
 // Default Firebase = browserLocalPersistence (localStorage) → SATU identiti

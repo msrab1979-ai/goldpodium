@@ -144,15 +144,19 @@ function AtletModal({ mode, initial, schoolId, kejId, tahunKej, kategoriList, ex
     if (!form.nama.trim())    return setErr('Nama atlet diperlukan.')
     if (!form.tarikhLahir)    return setErr('Tarikh lahir diperlukan.')
 
-    // Semak duplikat (Tambah sahaja)
-    if (!isEdit && existingNoKP.includes(noKPClean)) {
+    // Doc ID ikut format PP (`030405-11-1234`) — dulu admin simpan tanpa sempang →
+    // murid sama boleh wujud 2 doc. Edit SENTIASA tulis doc asal (ID tak berubah).
+    const docId = isEdit ? initial.id : formatIC(noKPClean)
+
+    // Semak duplikat (Tambah sahaja) — banding tanpa sempang (data lama campur format)
+    if (!isEdit && existingNoKP.some(id => String(id).replace(/-/g, '') === noKPClean)) {
       return setErr('Atlet dengan No. IC ini sudah didaftarkan.')
     }
 
     setSaving(true)
     try {
       const atletData = {
-        noKP:       noKPClean,
+        noKP:       isEdit ? (initial.noKP || initial.id) : docId,
         nama:       form.nama.trim().toUpperCase(),
         jantina:    form.jantina,
         tarikhLahir: form.tarikhLahir,
@@ -164,11 +168,11 @@ function AtletModal({ mode, initial, schoolId, kejId, tahunKej, kategoriList, ex
       if (!isEdit) atletData.createdAt = serverTimestamp()
 
       await setDoc(
-        doc(db, atletColPath(schoolId), noKPClean),
+        doc(db, atletColPath(schoolId), docId),
         atletData,
         { merge: isEdit }
       )
-      onSaved({ ...atletData, id: noKPClean })
+      onSaved({ ...atletData, id: docId })
     } catch (ex) {
       setErr('Gagal simpan: ' + ex.message)
     } finally {
@@ -651,13 +655,15 @@ function TabDaftarAcara({ schoolId, kejId, tahunKej, kategoriList }) {
         await deleteDoc(pendDocRef)
         setPendMap(prev => { const n = { ...prev }; delete n[atlet.id]; return n })
       } else {
+        // merge — doc dari PP ada kodSekolah/namaAtlet/jantina/pasukanRelay; tanpa
+        // merge medan itu terpadam (StartList & kuota sekolah rosak)
         await setDoc(pendDocRef, {
-          noKP:       atlet.id,
+          noKP:       atlet.noKP || atlet.id,
           noBib:      atlet.noBib || '',
-          kategoriKod: atlet.kategoriKod || null,
+          kategoriKod: pendSedia?.kategoriKod || atlet.kategoriKod || null,
           acaraIds:   newIds,
           updatedAt:  serverTimestamp(),
-        })
+        }, { merge: true })
         setPendMap(prev => ({
           ...prev,
           [atlet.id]: { id: atlet.id, noKP: atlet.id, acaraIds: newIds }

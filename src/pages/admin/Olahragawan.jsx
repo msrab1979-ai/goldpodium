@@ -17,6 +17,17 @@ import {
 import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
 
+// ─── Padanan atlet ────────────────────────────────────────────────────────────
+// mata_olahragawan (data baru) TIADA noKP — PDPA, doc ID guna noBib. Banding noKP
+// sahaja = undefined === undefined → semua atlet "sama" → butang Pilih tak berfungsi.
+// Padan ikut noBib dulu; noKP hanya untuk data lama yang memang ada noKP.
+function samaAtlet(a, b) {
+  if (!a || !b) return false
+  if (a.noBib && b.noBib) return a.noBib === b.noBib
+  if (a.noKP && b.noKP) return a.noKP === b.noKP
+  return false
+}
+
 // ─── Konstanta ────────────────────────────────────────────────────────────────
 
 const PINGAT_STYLE = {
@@ -158,7 +169,7 @@ function AtletModal({ atlet, namaKej, katLabelFn, onClose, schoolId }) {
       })
       .catch(e => console.warn('AtletModal rekod fallback:', e))
       .finally(() => setRekodLoading(false))
-  }, [atlet.noKP, atlet.kejohananId])
+  }, [atlet.id, atlet.kejohananId])
 
   // Close on backdrop click or Escape
   useEffect(() => {
@@ -871,7 +882,7 @@ function AtletRow({ atlet, rank, isDipilih, onPilih, onDetail }) {
 
 // ─── Ranking Table per Jantina ────────────────────────────────────────────────
 
-function RankingTable({ data, jantina, pilihanNoKP, onPilih, onDetail }) {
+function RankingTable({ data, jantina, pilihanAtlet, onPilih, onDetail }) {
   const filtered = data.filter(a => a.jantina === jantina && (a.jumlahMata || 0) > 0)
   const ranked   = rankWithTies([...filtered].sort(sortOlahragawan))
   const isL      = jantina === 'L'
@@ -912,7 +923,7 @@ function RankingTable({ data, jantina, pilihanNoKP, onPilih, onDetail }) {
                   key={atlet.id}
                   atlet={atlet}
                   rank={atlet.rank}
-                  isDipilih={atlet.noKP === pilihanNoKP}
+                  isDipilih={samaAtlet(atlet, pilihanAtlet)}
                   onPilih={atlet => onPilih(atlet, jantina)}
                   onDetail={onDetail}
                 />
@@ -1087,7 +1098,7 @@ export default function Olahragawan() {
     if (!selKej || savingPilihan) return
     const docId  = `${selKej}_${pilihanKey}`
     const ref    = doc(db, 'tenants', schoolId, 'kejohanan', selKej, 'pilihan_olahragawan', docId)
-    const isSame = pilihan[pilihanKey]?.noKP === atlet.noKP
+    const isSame = samaAtlet(pilihan[pilihanKey], atlet)
     setSavingPilihan(true)
     try {
       if (isSame) {
@@ -1097,7 +1108,8 @@ export default function Olahragawan() {
         const payload = {
           kejohananId: selKej,
           pilihanKey,
-          noKP:        atlet.noKP,
+          noBib:       atlet.noBib       || null,
+          noKP:        atlet.noBib ? null : (atlet.noKP || null),  // data lama tanpa noBib sahaja
           namaAtlet:   atlet.namaAtlet   || '',
           kodSekolah:  atlet.kodSekolah  || '',
           namaSekolah: atlet.namaSekolah || atlet.kodSekolah || '',
@@ -1275,7 +1287,7 @@ export default function Olahragawan() {
     const rows = katAda.map(kat => {
       const pL   = pilihan[`${kat}_L`]
       const pP   = pilihan[`${kat}_P`]
-      const live = n => allData.find(a => a.noKP === n?.noKP)
+      const live = n => allData.find(a => samaAtlet(a, n))
       const fmt  = p => {
         if (!p) return 'Belum dipilih'
         const d = live(p) || p
@@ -1314,7 +1326,7 @@ export default function Olahragawan() {
     ;['L', 'P'].forEach((j, ji) => {
       const title = j === 'L' ? 'OLAHRAGAWAN TERBAIK KEJOHANAN' : 'OLAHRAGAWATI TERBAIK KEJOHANAN'
       const pil   = pilihan[`TERBAIK_KEJ_${j}`]
-      const live  = pil ? (allData.find(a => a.noKP === pil.noKP) || pil) : null
+      const live  = pil ? (allData.find(a => samaAtlet(a, pil)) || pil) : null
       const x     = ji === 0 ? 12 : W / 2 + 3
       const bW    = W / 2 - 15
 
@@ -1398,7 +1410,7 @@ export default function Olahragawan() {
 
         // Dapatkan atlet: pilihan admin atau rank #1
         const pil  = pilihan[`${kat}_${j}`]
-        const live = pil ? (allData.find(a => a.noKP === pil.noKP) || pil) : null
+        const live = pil ? (allData.find(a => samaAtlet(a, pil)) || pil) : null
         let atlet  = live
         if (!atlet) {
           const sorted = rankWithTies(
@@ -1526,7 +1538,7 @@ export default function Olahragawan() {
 
     const rows = anugerahCustom.map(a => {
       const pil  = pilihan[`CUSTOM_${a.id}`]
-      const live = pil ? (allData.find(atl => atl.noKP === pil.noKP) || pil) : null
+      const live = pil ? (allData.find(atl => samaAtlet(atl, pil)) || pil) : null
       const fmt  = live
         ? `${live.namaAtlet || pil.namaAtlet}\n${live.namaSekolah || pil.namaSekolah || '—'}\nE×${live.pingat_emas||0}  P×${live.pingat_perak||0}  G×${live.pingat_gangsa||0}  ·  ${live.jumlahMata||0} mata`
         : 'Belum dipilih'
@@ -1705,7 +1717,7 @@ export default function Olahragawan() {
                 {['L', 'P'].map(j => {
                   const key  = `TERBAIK_KEJ_${j}`
                   const pil  = pilihan[key] || null
-                  const live = pil ? allData.find(a => a.noKP === pil.noKP) : null
+                  const live = pil ? allData.find(a => samaAtlet(a, pil)) : null
                   return (
                     <MuridTerbaikCard
                       key={j}
@@ -1757,7 +1769,7 @@ export default function Olahragawan() {
                             </thead>
                             <tbody>
                               {ranked.map(atlet => {
-                                const isDipilih = pilihan[key]?.noKP === atlet.noKP
+                                const isDipilih = samaAtlet(pilihan[key], atlet)
                                 const isTop3 = atlet.rank <= 3
                                 const rs = RANK_STYLE[atlet.rank] || ''
                                 return (
@@ -1799,7 +1811,7 @@ export default function Olahragawan() {
             if (!anugerah) return null
             const key     = `CUSTOM_${anugerah.id}`
             const pil     = pilihan[key] || null
-            const live    = pil ? allData.find(a => a.noKP === pil.noKP) : null
+            const live    = pil ? allData.find(a => samaAtlet(a, pil)) : null
             const filtered = allData
               .filter(a => (a.jumlahMata || 0) > 0)
               .filter(a => !searchAtlet ||
@@ -1873,7 +1885,7 @@ export default function Olahragawan() {
                       </thead>
                       <tbody>
                         {ranked.map(atlet => {
-                          const isDipilih = pilihan[key]?.noKP === atlet.noKP
+                          const isDipilih = samaAtlet(pilihan[key], atlet)
                           return (
                             <tr key={atlet.id} className={`border-b border-gray-100 ${isDipilih ? 'bg-amber-50 border-l-4 border-l-yellow-400' : 'hover:bg-gray-50/50'}`}>
                               <td className="px-2 py-2 text-center">
@@ -1912,8 +1924,8 @@ export default function Olahragawan() {
               <div className="flex gap-3 flex-wrap sm:flex-nowrap">
                 {['L', 'P'].map(j => {
                   const pil = pilihan[`${activeKat}_${j}`] || null
-                  // Cari data terkini (live) dari onSnapshot berdasarkan noKP pilihan
-                  const live = pil ? allData.find(a => a.noKP === pil.noKP) : null
+                  // Cari data terkini (live) dari onSnapshot berdasarkan noBib pilihan (samaAtlet)
+                  const live = pil ? allData.find(a => samaAtlet(a, pil)) : null
                   return (
                   <MuridTerbaikCard
                     key={j}
@@ -1932,7 +1944,7 @@ export default function Olahragawan() {
                     key={j}
                     data={allData.filter(a => a.kategoriKod === activeKat)}
                     jantina={j}
-                    pilihanNoKP={pilihan[`${activeKat}_${j}`]?.noKP || null}
+                    pilihanAtlet={pilihan[`${activeKat}_${j}`] || null}
                     onPilih={handlePilih}
                     onDetail={setModalAtlet}
                   />
