@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { collection, getDocs, doc, getDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, Timestamp, writeBatch } from 'firebase/firestore'
 import { db } from '../../firebase/config'
-import { createAdminAccount, hantarResetPassword } from '../../firebase/auth'
+import { createAdminAccount, hantarResetPassword, kemaskiniMaklumatSekolah, tukarSlugSekolah, tukarEmelAdmin } from '../../firebase/auth'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import TabAkaun from './TabAkaun'
@@ -286,6 +286,187 @@ function KadStatistik({ label, nilai, sub, warna = 'biru', onClick, aktif }) {
       <p className="text-2xl font-black mt-1">{nilai}</p>
       {sub && <p className="text-[10px] opacity-60 mt-0.5">{sub}</p>}
     </button>
+  )
+}
+
+// ── Modal Edit Maklumat Sekolah ───────────────────────────────────────────────
+// Nama/daerah/nama admin: kemas kini terus. Slug: URL lama mati (wajib tanda faham).
+// Emel: akaun log masuk BAHARU + kata laluan sementara, akaun lama dimatikan (auth.tukarEmelAdmin).
+
+function ModalEditSekolah({ sekolah, onTutup, onSimpan }) {
+  const [borang, setBorang] = useState({
+    namaSekolah: sekolah.namaSekolah || '', daerah: sekolah.daerah || '',
+    namaAdmin: sekolah.namaAdmin || '', slug: sekolah.slug || '', emelAdmin: '',
+  })
+  const [emelAsal,  setEmelAsal]  = useState(null)   // null = memuatkan
+  const [fahamSlug, setFahamSlug] = useState(false)
+  const [muatTurun, setMuatTurun] = useState(false)
+  const [ralat,     setRalat]     = useState('')
+  const [hasil,     setHasil]     = useState(null)   // { slug?, email?, tempPassword? }
+  const [salin,     setSalin]     = useState('')
+
+  useEffect(() => {
+    getDoc(doc(db, 'tenants', sekolah.id, '_private', 'admin'))
+      .then(snap => {
+        const e = snap.exists() ? (snap.data().emelAdmin || '') : ''
+        setEmelAsal(e)
+        setBorang(b => ({ ...b, emelAdmin: e }))
+      })
+      .catch(() => setEmelAsal(''))
+  }, [sekolah.id])
+
+  function set(k, v) { setBorang(b => ({ ...b, [k]: v })); setRalat('') }
+
+  const slugBerubah = borang.slug.trim() !== (sekolah.slug || '')
+  const emelBerubah = emelAsal !== null && borang.emelAdmin.trim().toLowerCase() !== emelAsal
+  const infoBerubah = ['namaSekolah', 'daerah', 'namaAdmin'].some(k => borang[k].trim() !== (sekolah[k] || ''))
+
+  async function handleSimpan(e) {
+    e.preventDefault()
+    if (!borang.namaSekolah.trim()) return setRalat('Nama sekolah diperlukan.')
+    if (!borang.daerah.trim())      return setRalat('Daerah diperlukan.')
+    if (!borang.namaAdmin.trim())   return setRalat('Nama admin diperlukan.')
+    if (slugBerubah && !fahamSlug)  return setRalat('Tandakan kotak pengesahan URL sebelum simpan.')
+    if (!infoBerubah && !slugBerubah && !emelBerubah) return onTutup()
+
+    setMuatTurun(true)
+    const r = {}
+    try {
+      // Emel dulu — paling mungkin gagal (emel sudah digunakan); gagal = tiada apa berubah
+      if (emelBerubah) Object.assign(r, await tukarEmelAdmin(sekolah.id, borang.emelAdmin))
+      if (infoBerubah) await kemaskiniMaklumatSekolah(sekolah.id, borang)
+      if (slugBerubah) r.slug = await tukarSlugSekolah(sekolah.id, sekolah.slug, borang.slug)
+      onSimpan()
+      if (r.email || r.slug) setHasil(r)
+      else onTutup()
+    } catch (err) {
+      if (r.email) setHasil(r)   // emel sudah ditukar sebelum ralat — papar kata laluan sementara
+      setRalat(err.message || 'Gagal simpan. Sila cuba semula.')
+    } finally {
+      setMuatTurun(false)
+    }
+  }
+
+  function copyTeks(teks, kunci) {
+    navigator.clipboard.writeText(teks)
+    setSalin(kunci)
+    setTimeout(() => setSalin(''), 2000)
+  }
+
+  const inputCls = 'w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#003399]/20 focus:border-[#003399] bg-gray-50'
+  const labelCls = 'block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5'
+  const urlBaru  = `https://goldpodium.web.app/${hasil?.slug || sekolah.slug}`
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 py-6 overflow-y-auto"
+      onClick={e => e.target === e.currentTarget && !hasil && !muatTurun && onTutup()}>
+      <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden my-auto">
+        <div className="bg-[#003399] px-5 py-4 flex items-center justify-between">
+          <p className="text-sm font-bold text-white truncate">
+            {hasil ? '✅ Maklumat Dikemas Kini' : `Edit Maklumat — ${sekolah.namaSekolah}`}
+          </p>
+          <button onClick={onTutup} disabled={muatTurun} className="text-white/50 hover:text-white">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        {hasil ? (
+          <div className="p-5 space-y-3">
+            {ralat && <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{ralat}</p>}
+            {hasil.email && (
+              <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-xs text-green-700 font-medium">
+                Akaun log masuk admin baharu dicipta. Akaun emel lama sudah dimatikan.
+                Kata laluan sementara dipapar <strong>sekali sahaja</strong> — salin sekarang.
+              </div>
+            )}
+            {[
+              { label: 'URL Sekolah', nilai: urlBaru, kunci: 'url', papar: true },
+              { label: 'Emel', nilai: hasil.email, kunci: 'emel', papar: !!hasil.email },
+              { label: 'Password Sementara', nilai: hasil.tempPassword, kunci: 'pass', papar: !!hasil.email },
+            ].filter(x => x.papar).map(item => (
+              <div key={item.kunci} className="border border-gray-100 rounded-xl p-3">
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">{item.label}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-mono text-gray-800 break-all">{item.nilai}</p>
+                  <button onClick={() => copyTeks(item.nilai, item.kunci)}
+                    className="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-[#003399] hover:text-white transition-colors">
+                    {salin === item.kunci ? '✓ Salin' : 'Salin'}
+                  </button>
+                </div>
+              </div>
+            ))}
+            {hasil.email && (
+              <button onClick={() => copyTeks(
+                `🏆 GOLD PODIUM — Maklumat Log Masuk (DIKEMAS KINI)\n\nURL Sekolah: ${urlBaru}\nEmel: ${hasil.email}\nPassword: ${hasil.tempPassword}\n\nSila tukar password selepas log masuk pertama.`,
+                'semua'
+              )} className="w-full bg-[#003399] hover:bg-[#002277] text-white font-bold py-3 rounded-xl text-sm transition-colors">
+                {salin === 'semua' ? '✓ Disalin!' : '📋 Salin Semua Maklumat'}
+              </button>
+            )}
+            <button onClick={onTutup} className="w-full text-xs text-gray-400 hover:text-gray-600 py-2 transition-colors">Tutup</button>
+          </div>
+        ) : (
+          <form onSubmit={handleSimpan} className="p-5 space-y-3">
+            {ralat && <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{ralat}</p>}
+
+            <div>
+              <label className={labelCls}>Nama Sekolah</label>
+              <input type="text" value={borang.namaSekolah} onChange={e => set('namaSekolah', e.target.value)} className={inputCls} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelCls}>Daerah</label>
+                <input type="text" value={borang.daerah} onChange={e => set('daerah', e.target.value)} className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls}>Nama Admin</label>
+                <input type="text" value={borang.namaAdmin} onChange={e => set('namaAdmin', e.target.value)} className={inputCls} />
+              </div>
+            </div>
+
+            <div>
+              <label className={labelCls}>Emel Admin (log masuk)</label>
+              <input type="email" value={borang.emelAdmin} onChange={e => set('emelAdmin', e.target.value)}
+                disabled={emelAsal === null} placeholder={emelAsal === null ? 'Memuatkan…' : 'admin@sekolah.edu.my'} className={inputCls} />
+              {emelBerubah && (
+                <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1.5">
+                  Akaun log masuk <strong>baharu</strong> akan dicipta dengan kata laluan sementara. Emel lama
+                  {emelAsal ? <> (<span className="font-mono">{emelAsal}</span>)</> : ''} <strong>tidak boleh log masuk lagi</strong>.
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className={labelCls}>
+                URL Sekolah (Slug)
+                <span className="ml-1 text-gray-300 normal-case font-normal">— goldpodium.web.app/<span className="font-mono text-blue-400">{borang.slug || '...'}</span></span>
+              </label>
+              <input type="text" value={borang.slug}
+                onChange={e => { set('slug', e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')); setFahamSlug(false) }}
+                className={inputCls + ' font-mono'} />
+              {slugBerubah && (
+                <label className="flex items-start gap-2 mt-1.5 text-[10px] text-red-800 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5 cursor-pointer">
+                  <input type="checkbox" checked={fahamSlug} onChange={e => { setFahamSlug(e.target.checked); setRalat('') }} className="mt-0.5" />
+                  <span>
+                    Saya faham URL lama <span className="font-mono">goldpodium.web.app/{sekolah.slug}</span> akan <strong>terus mati</strong> —
+                    pautan, QR & bookmark lama rosak. PP/pencatat yang sedang log masuk perlu log masuk semula di URL baharu.
+                  </span>
+                </label>
+              )}
+            </div>
+
+            <button type="submit" disabled={muatTurun || emelAsal === null}
+              className="w-full bg-[#003399] hover:bg-[#002277] disabled:bg-gray-300 text-white font-bold py-3 rounded-xl text-sm transition-colors flex items-center justify-center gap-2">
+              {muatTurun
+                ? <><svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg> Menyimpan…</>
+                : 'Simpan Perubahan'}
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -630,6 +811,7 @@ export default function SuperadminPanel() {
   const [tabAktif,           setTabAktif]            = useState('sekolah')
   const [modalTambah,        setModalTambah]         = useState(false)
   const [modalPerbaharui,    setModalPerbaharui]     = useState(null)
+  const [modalEdit,          setModalEdit]           = useState(null)
   const [modalDataReset,     setModalDataReset]      = useState(null)
   const [muatTurunTindakan,  setMuatTurunTindakan]   = useState(null)
   const [carian,             setCarian]              = useState('')
@@ -1235,6 +1417,11 @@ export default function SuperadminPanel() {
               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Tindakan</p>
               <p className="text-xs font-bold text-gray-700 truncate">{s.namaSekolah}</p>
             </div>
+            <button onClick={() => { setMenuTerbuka(null); setModalEdit(s) }}
+              className="w-full text-left px-3 py-2.5 text-xs font-semibold text-gray-700 hover:bg-blue-50 hover:text-[#003399] flex items-center gap-2">
+              <span className="text-sm">✏️</span> Edit Maklumat
+            </button>
+            <div className="border-t border-gray-100" />
             <button onClick={() => { setMenuTerbuka(null); masukSebagaiPortal(s, 'pencatat') }}
               className="w-full text-left px-3 py-2.5 text-xs font-semibold text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 flex items-center gap-2">
               <span className="text-sm">📝</span> Masuk sebagai Pencatat
@@ -1278,6 +1465,10 @@ export default function SuperadminPanel() {
 
       {modalTambah && (
         <ModalTambahSekolah onTutup={() => setModalTambah(false)} onSimpan={muatSekolah} />
+      )}
+
+      {modalEdit && (
+        <ModalEditSekolah sekolah={modalEdit} onTutup={() => setModalEdit(null)} onSimpan={muatSekolah} />
       )}
 
       {modalPerbaharui && (

@@ -11,7 +11,7 @@ import {
 } from 'firebase/auth'
 import {
   doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp,
-  collection, query, where, getCountFromServer,
+  collection, query, where, getCountFromServer, writeBatch,
 } from 'firebase/firestore'
 import { auth, db, SUPERADMIN_EMAIL, secondaryAuth, APP_URL } from './config'
 import { alertFailedLogin, alertSuperadminNewDevice } from './telegram'
@@ -452,6 +452,9 @@ function janaSlug(nama) {
 }
 
 // Semak jika slug sudah digunakan — doc ID = slug, getDoc lebih cepat
+// Laluan sistem — tidak boleh jadi slug sekolah (bertembung dengan route App.jsx)
+const SLUG_DIKHASKAN = ['admin', 'login', 'superadmin', 'dashboard', 'pengurus', 'tukar-password', 'privasi', 'syarat', 'demo']
+
 async function slugUnik(slug) {
   const snap = await getDoc(doc(db, 'slugIndex', slug))
   if (!snap.exists()) return slug
@@ -462,6 +465,85 @@ async function slugUnik(slug) {
     if (!s.exists()) return percubaan
   }
   return `${slug}-${Date.now()}`
+}
+
+// ── Superadmin: edit maklumat sekolah (SuperadminPanel → ⋯ → Edit Maklumat) ──
+
+export async function kemaskiniMaklumatSekolah(schoolId, { namaSekolah, daerah, namaAdmin }) {
+  await updateDoc(doc(db, 'tenants', schoolId), {
+    namaSekolah: namaSekolah.trim(),
+    daerah:      daerah.trim(),
+    namaAdmin:   namaAdmin.trim(),
+    dikemaskinPada: serverTimestamp(),
+  })
+}
+
+// Tukar URL sekolah. slugIndex/{lama} DIPADAM — pautan/QR lama terus mati (pengguna sudah
+// diberi amaran dalam modal). Batch: slugIndex baharu + padam lama + tenants.slug serentak.
+export async function tukarSlugSekolah(schoolId, slugLama, slugInput) {
+  const slugBaru = janaSlug(slugInput || '')
+  if (!slugBaru) throw new Error('Slug tidak sah — guna huruf kecil, angka dan sempang sahaja.')
+  if (slugBaru === slugLama) return slugBaru
+  if (SLUG_DIKHASKAN.includes(slugBaru)) throw new Error(`"${slugBaru}" dikhaskan untuk sistem. Pilih slug lain.`)
+  if ((await getDoc(doc(db, 'slugIndex', slugBaru))).exists()) throw new Error(`Slug "${slugBaru}" sudah digunakan sekolah lain.`)
+
+  const lamaSnap = slugLama ? await getDoc(doc(db, 'slugIndex', slugLama)) : null
+  const batch = writeBatch(db)
+  batch.set(doc(db, 'slugIndex', slugBaru), {
+    schoolId,
+    aktif:     lamaSnap?.exists() ? lamaSnap.data().aktif !== false : true,
+    createdAt: serverTimestamp(),
+  })
+  if (lamaSnap?.exists()) batch.delete(doc(db, 'slugIndex', slugLama))
+  batch.update(doc(db, 'tenants', schoolId), { slug: slugBaru, slugLama: slugLama || null, dikemaskinPada: serverTimestamp() })
+  await batch.commit()
+  return slugBaru
+}
+
+// Tukar e-mel log masuk admin. Pelanggan TIDAK boleh tukar e-mel Firebase Auth akaun lain
+// (perlu Admin SDK) — jadi cipta akaun BAHARU (kata laluan sementara, wajib tukar) dan
+// matikan akaun lama (users.isAktif=false → login.js tolak). Akaun Auth lama kekal wujud
+// (e-mel lama tidak boleh didaftar semula). Cipta dulu: gagal = tiada apa-apa berubah.
+export async function tukarEmelAdmin(schoolId, emelInput) {
+  const emelBaru = emelInput.trim().toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emelBaru)) throw new Error('Format emel tidak sah. Contoh: admin@sekolah.edu.my')
+
+  const privRef  = doc(db, 'tenants', schoolId, '_private', 'admin')
+  const privSnap = await getDoc(privRef)
+  const priv     = privSnap.exists() ? privSnap.data() : {}
+  if (priv.emelAdmin === emelBaru) throw new Error('Emel baharu sama dengan emel semasa.')
+
+  // Admin lama: adminUid dalam _private; tenant lama tanpa medan → cari ikut schoolId
+  let uidLama = priv.adminUid ? [priv.adminUid] : []
+  if (uidLama.length === 0) {
+    const snap = await getDocs(query(collection(db, 'users'), where('schoolId', '==', schoolId), where('role', '==', 'admin')))
+    uidLama = snap.docs.map(d => d.id)
+  }
+
+  const tempPassword = generateTempPassword()
+  let cred
+  try {
+    cred = await createUserWithEmailAndPassword(secondaryAuth, emelBaru, tempPassword)
+  } catch (err) {
+    if (err.code === 'auth/email-already-in-use') throw new Error('Emel ini sudah didaftarkan. Guna emel lain.')
+    throw err
+  }
+  const uidBaru = cred.user.uid
+  await firebaseSignOut(secondaryAuth)
+
+  await setDoc(doc(db, 'users', uidBaru), {
+    uid: uidBaru, role: 'admin', schoolId, isAktif: true, mustChangePassword: true,
+    menggantikan: uidLama, createdAt: serverTimestamp(),
+  })
+  for (const uid of uidLama) {
+    if (uid === uidBaru) continue
+    await updateDoc(doc(db, 'users', uid), { isAktif: false, digantiOleh: uidBaru, dinyahaktifPada: serverTimestamp() }).catch(() => {})
+  }
+  await setDoc(privRef, {
+    adminUid: uidBaru, emelAdmin: emelBaru, emelLama: priv.emelAdmin || null, emelDitukarPada: serverTimestamp(),
+  }, { merge: true })
+
+  return { email: emelBaru, tempPassword }
 }
 
 export async function createAdminAccount({ namaSekolah, emelAdmin, namaAdmin, daerah, tarikhMula, tarikhExpiry, slugCustom }) {
