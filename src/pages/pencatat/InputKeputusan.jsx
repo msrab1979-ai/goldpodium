@@ -389,10 +389,10 @@ function InputSemuaPeserta({ heats, acara, keputusanSemua, onChange, sekolahMap 
   return (
     <div className="rounded-xl border border-gray-200 overflow-hidden">
       <div className="grid bg-[#003399] text-white text-xs font-bold uppercase tracking-wider"
-        style={{ gridTemplateColumns: '40px 72px 80px 1fr 100px 60px 100px' }}>
+        style={{ gridTemplateColumns: gridBib('40px 72px 80px 1fr 100px 60px 100px', 2) }}>
         <div className="px-2 py-3 text-center">H</div>
         <div className="px-2 py-3 text-center">Lrg</div>
-        <div className="px-2 py-3 text-center">BIB</div>
+        {PAKAI_BIB && <div className="px-2 py-3 text-center">BIB</div>}
         <div className="px-2 py-3">Atlet / Sekolah</div>
         <div className="px-2 py-3 text-center">
           Masa
@@ -421,16 +421,18 @@ function InputSemuaPeserta({ heats, acara, keputusanSemua, onChange, sekolahMap 
 
         return (
           <div key={slotKey} className={`grid border-t border-gray-100 ${rowBg}`}
-            style={{ gridTemplateColumns: '40px 72px 80px 1fr 100px 60px 100px' }}>
+            style={{ gridTemplateColumns: gridBib('40px 72px 80px 1fr 100px 60px 100px', 2) }}>
             <div className="px-1 py-2 flex items-center justify-center">
               <span className="text-[10px] font-bold text-[#003399] bg-blue-50 rounded px-1">{p._noHeat}</span>
             </div>
             <div className="px-1 py-2 flex items-center justify-center">
               <span className="text-sm font-black text-gray-500">{p.lorong ?? '—'}</span>
             </div>
-            <div className="px-1 py-2 flex items-center justify-center">
-              <span className="text-sm font-black text-gray-800">{p.noBib || '—'}</span>
-            </div>
+            {PAKAI_BIB && (
+              <div className="px-1 py-2 flex items-center justify-center">
+                <span className="text-sm font-black text-gray-800">{p.noBib || '—'}</span>
+              </div>
+            )}
             <div className="px-2 py-2 flex flex-col justify-center min-w-0">
               <span className="text-sm font-bold text-gray-800 truncate leading-tight">{p.namaAtlet || '—'}{kelasBib(p.noBib) && <span className="font-medium text-gray-500"> · {kelasBib(p.noBib)}</span>}</span>
               <span className="text-[10px] text-gray-400 truncate leading-tight">{sekolahMap[p.kodSekolah] || p.kodSekolah || ''}</span>
@@ -520,9 +522,9 @@ function InputLorong({ acara, heat, keputusan, onChange, onWind, windSpeed, seko
 
       <div className="rounded-xl border border-gray-200 overflow-hidden">
         <div className="grid bg-[#003399] text-white text-xs font-bold uppercase tracking-wider"
-          style={{ gridTemplateColumns: '44px 80px 1fr 96px 60px 100px' }}>
+          style={{ gridTemplateColumns: gridBib('44px 80px 1fr 96px 60px 100px', 1) }}>
           <div className="px-2 py-3 text-center">Lrg</div>
-          <div className="px-2 py-3 text-center">No BIB</div>
+          {PAKAI_BIB && <div className="px-2 py-3 text-center">No BIB</div>}
           <div className="px-2 py-3">Atlet / Sekolah</div>
           <div className="px-2 py-3 text-center">
           Masa
@@ -558,11 +560,11 @@ function InputLorong({ acara, heat, keputusan, onChange, onWind, windSpeed, seko
           if (isKosong) {
             return (
               <div key={lorong} className="grid border-t border-gray-100 bg-gray-50"
-                style={{ gridTemplateColumns: '44px 80px 1fr 96px 60px 100px' }}>
+                style={{ gridTemplateColumns: gridBib('44px 80px 1fr 96px 60px 100px', 1) }}>
                 <div className="px-1 py-3 flex items-center justify-center">
                   <span className="text-sm font-black text-gray-300">{lorong}</span>
                 </div>
-                <div className="col-span-5 px-3 flex items-center">
+                <div className={`${PAKAI_BIB ? 'col-span-5' : 'col-span-4'} px-3 flex items-center`}>
                   <span className="text-sm text-gray-300 italic">— Lorong kosong —</span>
                 </div>
               </div>
@@ -571,16 +573,18 @@ function InputLorong({ acara, heat, keputusan, onChange, onWind, windSpeed, seko
 
           return (
             <div key={lorong} className={`grid border-t border-gray-100 ${rowBg}`}
-              style={{ gridTemplateColumns: '44px 80px 1fr 96px 60px 100px' }}>
+              style={{ gridTemplateColumns: gridBib('44px 80px 1fr 96px 60px 100px', 1) }}>
               <div className="px-1 py-3 flex items-center justify-center">
                 {isOverflow
                   ? <span className="text-[9px] font-black text-red-500 text-center leading-tight">TIADA<br/>LORONG</span>
                   : <span className="text-sm font-black text-gray-700">{lorong}</span>}
               </div>
-              <div className="px-1 py-2 flex items-center">
-                <input type="text" value={kp.noBib || ''} readOnly
-                  className="w-full border border-gray-100 rounded-lg px-1.5 py-2 text-sm font-mono font-bold text-center bg-gray-50 text-gray-700 cursor-default select-none" />
-              </div>
+              {PAKAI_BIB && (
+                <div className="px-1 py-2 flex items-center">
+                  <input type="text" value={kp.noBib || ''} readOnly
+                    className="w-full border border-gray-100 rounded-lg px-1.5 py-2 text-sm font-mono font-bold text-center bg-gray-50 text-gray-700 cursor-default select-none" />
+                </div>
+              )}
               <div className="px-2 py-2 flex flex-col justify-center min-w-0">
                 <p className="text-sm font-semibold text-gray-900 truncate leading-tight">{kp.namaAtlet || '—'}{kelasBib(kp.noBib) && <span className="font-medium text-gray-500"> · {kelasBib(kp.noBib)}</span>}</p>
                 <p className="text-xs text-gray-600 truncate leading-tight mt-0.5">
@@ -759,8 +763,8 @@ function InputPadang({ acara, peserta, keputusan, onChange, sekolahMap = {}, bib
 
       <div className="rounded-xl border border-gray-200 overflow-hidden">
         <div className="grid bg-[#003399] text-white text-xs font-bold uppercase tracking-wider"
-          style={{ gridTemplateColumns: '80px 1fr 1fr 100px 64px 88px' }}>
-          <div className="px-2 py-3 text-center">No BIB</div>
+          style={{ gridTemplateColumns: gridBib('80px 1fr 1fr 100px 64px 88px', 0) }}>
+          {PAKAI_BIB && <div className="px-2 py-3 text-center">No BIB</div>}
           <div className="px-2 py-3">Sekolah</div>
           <div className="px-2 py-3">Nama Atlet</div>
           <div className="px-2 py-3 text-center">Jarak (m)</div>
@@ -788,10 +792,12 @@ function InputPadang({ acara, peserta, keputusan, onChange, sekolahMap = {}, bib
 
           return (
             <div key={key} className={`grid border-t border-gray-100 ${rowBg}`}
-              style={{ gridTemplateColumns: '80px 1fr 1fr 100px 64px 88px' }}>
-              <div className="px-2 py-2.5 flex items-center justify-center">
-                <span className="text-sm font-mono font-bold text-gray-800">{p.noBib || '—'}</span>
-              </div>
+              style={{ gridTemplateColumns: gridBib('80px 1fr 1fr 100px 64px 88px', 0) }}>
+              {PAKAI_BIB && (
+                <div className="px-2 py-2.5 flex items-center justify-center">
+                  <span className="text-sm font-mono font-bold text-gray-800">{p.noBib || '—'}</span>
+                </div>
+              )}
               <div className="px-2 py-2.5 flex items-center min-w-0">
                 <p className="text-sm text-gray-700 truncate leading-tight">
                   {(p.kodSekolah && (sekolahMap[p.kodSekolah] || p.kodSekolah)) || '—'}
@@ -866,9 +872,9 @@ function InputMassStart({ acara, heat, keputusan, onChange, sekolahMap = {}, bib
   return (
     <div className="rounded-xl border border-gray-200 overflow-hidden">
       <div className="grid bg-[#003399] text-white text-xs font-bold uppercase tracking-wider"
-        style={{ gridTemplateColumns: '40px 76px 1fr 90px 60px 96px' }}>
+        style={{ gridTemplateColumns: gridBib('40px 76px 1fr 90px 60px 96px', 1) }}>
         <div className="px-2 py-3 text-center">Bil</div>
-        <div className="px-2 py-3 text-center">No BIB</div>
+        {PAKAI_BIB && <div className="px-2 py-3 text-center">No BIB</div>}
         <div className="px-2 py-3">Atlet / Sekolah</div>
         <div className="px-2 py-3 text-center">
           Masa
@@ -900,14 +906,16 @@ function InputMassStart({ acara, heat, keputusan, onChange, sekolahMap = {}, bib
 
         return (
           <div key={slot} className={`grid border-t border-gray-100 ${rowBg}`}
-            style={{ gridTemplateColumns: '40px 76px 1fr 90px 60px 96px' }}>
+            style={{ gridTemplateColumns: gridBib('40px 76px 1fr 90px 60px 96px', 1) }}>
             <div className="px-1 py-2.5 flex items-center justify-center">
               <span className="text-sm font-black text-gray-600">{slot}</span>
             </div>
-            <div className="px-1 py-2 flex items-center">
-              <input type="text" value={kp.noBib || ''} readOnly
-                className="w-full border border-gray-100 rounded-lg px-1.5 py-2 text-sm font-mono font-bold text-center bg-gray-50 text-gray-700 cursor-default select-none" />
-            </div>
+            {PAKAI_BIB && (
+              <div className="px-1 py-2 flex items-center">
+                <input type="text" value={kp.noBib || ''} readOnly
+                  className="w-full border border-gray-100 rounded-lg px-1.5 py-2 text-sm font-mono font-bold text-center bg-gray-50 text-gray-700 cursor-default select-none" />
+              </div>
+            )}
             <div className="px-2 py-2 flex flex-col justify-center min-w-0">
               <p className="text-sm font-semibold text-gray-900 truncate leading-tight">{kp.namaAtlet || '—'}{kelasBib(kp.noBib) && <span className="font-medium text-gray-500"> · {kelasBib(kp.noBib)}</span>}</p>
               <p className="text-[10px] text-gray-500 truncate leading-tight mt-0.5">
@@ -1217,9 +1225,9 @@ function JanaFinalPanel({ finalists, acara, onJana, loading, finalDijanaKe, fina
 
       <div className="rounded-xl border border-[#003399]/15 overflow-hidden">
         <div className="grid bg-[#003399] text-white text-[10px] font-bold uppercase"
-          style={{ gridTemplateColumns: '32px 40px 1fr 56px 36px 44px' }}>
+          style={{ gridTemplateColumns: gridBib('32px 40px 1fr 56px 36px 44px', 1) }}>
           <div className="px-1.5 py-2 text-center">{isPadang ? '#' : 'Lrg'}</div>
-          <div className="px-1.5 py-2 text-center">BIB</div>
+          {PAKAI_BIB && <div className="px-1.5 py-2 text-center">BIB</div>}
           <div className="px-2 py-2">Atlet / Sekolah</div>
           <div className="px-1.5 py-2 text-center">{isPadang ? 'Jarak' : 'Masa'}</div>
           <div className="px-1.5 py-2 text-center">H</div>
@@ -1228,13 +1236,15 @@ function JanaFinalPanel({ finalists, acara, onJana, loading, finalDijanaKe, fina
         {ordered.map((f, idx) => (
           <div key={`${f.noBib || f.kodSekolah}-${f.pasukanRelay || ''}-${idx}`}
             className={`grid border-t border-gray-100 ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}`}
-            style={{ gridTemplateColumns: '32px 40px 1fr 56px 36px 44px' }}>
+            style={{ gridTemplateColumns: gridBib('32px 40px 1fr 56px 36px 44px', 1) }}>
             <div className="px-1.5 py-2 flex items-center justify-center">
               <span className="text-xs font-black text-[#003399]">{isPadang ? idx + 1 : (f.lorong || '—')}</span>
             </div>
-            <div className="px-1.5 py-2 flex items-center justify-center">
-              <span className="text-[11px] font-mono text-gray-600">{f.noBib || '—'}</span>
-            </div>
+            {PAKAI_BIB && (
+              <div className="px-1.5 py-2 flex items-center justify-center">
+                <span className="text-[11px] font-mono text-gray-600">{f.noBib || '—'}</span>
+              </div>
+            )}
             <div className="px-2 py-1.5 flex flex-col justify-center min-w-0">
               {isRelay ? (
                 <>
@@ -1281,13 +1291,19 @@ function JanaFinalPanel({ finalists, acara, onJana, loading, finalDijanaKe, fina
   )
 }
 
+// Kejohanan "Tidak pakai BIB" (kej.pakaiBib === false) — lajur BIB disorok di skrin.
+// noBib KEKAL kunci dalaman (keputusan/ranking); hanya paparan berubah.
+let PAKAI_BIB = true
+const gridBib = (cols, idx) => PAKAI_BIB ? cols : cols.split(' ').filter((_, i) => i !== idx).join(' ')
+
 function matchCarian(p, q, sekolahMap = {}, bibPrefixMap = {}) {
   if (!q) return false
   const u = q.toUpperCase()
   const namaSekolah = sekolahMap[p.kodSekolah] || p.namaSekolah || ''
   const bibPrefix = bibPrefixMap[p.kodSekolah] || ''
-  return (p.noBib        || '').toUpperCase().includes(u)
+  return (PAKAI_BIB && (p.noBib || '').toUpperCase().includes(u))
       || (p.namaAtlet    || '').toUpperCase().includes(u)
+      || kelasBib(p.noBib).includes(u)
       || namaSekolah.toUpperCase().includes(u)
       || (p.kodSekolah   || '').toUpperCase().includes(u)
       || bibPrefix.toUpperCase().includes(u)
@@ -1317,6 +1333,7 @@ export default function PencatatInputKeputusan() {
 
   // Data
   const [kejData,       setKejData]       = useState(null)
+  PAKAI_BIB = kejData?.pakaiBib !== false
   const [acaraList,     setAcaraList]     = useState([])
   const [finalSetup,    setFinalSetup]    = useState(null)
   const [sekolahMap,    setSekolahMap]    = useState({})
@@ -2882,7 +2899,7 @@ export default function PencatatInputKeputusan() {
                   </svg>
                   <input type="text" value={carianBib}
                     onChange={e => setCarianBib(e.target.value.toUpperCase())}
-                    placeholder="Cari BIB / Nama / Sekolah…"
+                    placeholder={PAKAI_BIB ? "Cari BIB / Nama / Sekolah…" : "Cari Nama / Kelas / Pasukan…"}
                     className="w-full pl-8 pr-4 py-2 border border-amber-200 rounded-xl text-xs bg-amber-50 focus:outline-none focus:border-amber-400 focus:bg-white transition-colors" />
                 </div>
 

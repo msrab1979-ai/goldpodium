@@ -70,7 +70,8 @@ Kajian: `KAJIAN-ACARA-FLOW.md`. Aliran: Kategori → Acara → Jadual → Tetapa
   Final guna `mergeFields` (kunci dibuang benar-benar hilang).
 - **P7** `kej.pakaiBib === false` → PP tak isi BIB (`bibUtils.bibSeterusnya` jana dalaman),
   start list PDF buang lajur BIB (`buangLajurBib`). noBib KEKAL kunci dalaman.
-  Belum: sorok BIB di skrin pencatat / SchoolLanding / CetakKeputusan / slip hadiah.
+  Skrin pencatat InputKeputusan: lajur BIB disorok (`PAKAI_BIB` + `gridBib`), carian guna
+  nama/kelas (2026-12-18). Belum: sorok BIB di SchoolLanding / CetakKeputusan / slip hadiah.
 - **Belum dibina:** pingat asing (L/P/tahun) untuk acara Terbuka gabungan.
 - Ujian: test-had-acara 26 · test-pembina-acara 28 · test-jadual 12 · test-final-auto 26 ·
   test-bib 10 · test-acara-simpan-e2e 18 (emulator, rules terbuka di luar repo).
