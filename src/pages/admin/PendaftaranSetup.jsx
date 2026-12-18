@@ -25,6 +25,7 @@ import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import { kiraKategori, senaraiKategoriLayak, padanJantina, warnaBadgeKategori } from '../../utils/kategoriUtils'
+import { semakBibBertindih, mesejBibBertindih } from '../../utils/bibTempah'
 
 // ─── Path helpers ─────────────────────────────────────────────────────────────
 
@@ -155,6 +156,13 @@ function AtletModal({ mode, initial, schoolId, kejId, tahunKej, kategoriList, ex
 
     setSaving(true)
     try {
+      // BIB mesti unik seluruh tenant (noBib = identiti murid dalam heat/keputusan)
+      const bibBaru = form.noBib.trim().toUpperCase()
+      if (bibBaru && !(isEdit && (initial.noBib || '').toUpperCase() === bibBaru)) {
+        const tindih = await semakBibBertindih(schoolId, [bibBaru], [docId])
+        if (tindih.length > 0) return setErr(mesejBibBertindih(tindih))
+      }
+
       const atletData = {
         noKP:       isEdit ? (initial.noKP || initial.id) : docId,
         nama:       form.nama.trim().toUpperCase(),

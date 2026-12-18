@@ -3,15 +3,20 @@
 ## ▶ STATUS TERKINI & KERJA SETERUSNYA (kemas kini 2026-12-19 — baca dulu selepas /clear)
 **Siap + deployed hari ini:** ID murid tanpa KP F0→F3 (6358319) · F1 rules PDPA (4786deb) ·
 Superadmin Edit Maklumat sekolah (84ed710). Butiran: `KAJIAN-ID-MURID.md` §8–§12 + seksyen bawah.
-**Menunggu user:**
-1. User uji live: PP + pencatat log masuk (selepas F1 rules) — belum disahkan oleh user.
-2. User uji live Edit Maklumat (84ed710) — **BELUM diuji browser** (user minta deploy terus).
-   Uji pada sekolah ujian dulu: emel (cipta akaun baharu, matikan lama) & slug (URL lama mati).
+**Disahkan user live:** Edit Maklumat (84ed710) — LULUS.
+**Menunggu user:** uji live F1 + F3 di tenant ujian **SK Sultan Ismail** (dicipta SEBELUM F3 → tiada
+doc `tetapan/pendaftaran` → wajib KP). Cara: Admin → Tetapan → Pendaftaran Murid → matikan suis No KP
+→ uji campuran murid KP + murid ID: PP daftar → acara → heat → pencatat keputusan → final → pingat → awam.
 **Seterusnya (cadangan susunan):**
-1. Bug sedia ada: StartList pencatat "Tiada acara." selepas F5 dalam tab yang pernah melawat `/login`
-   (BUKAN F1 — ujian A/B rules lama sama). Boleh diulang: /login?from=e2e → pautan Pencatat → log masuk
-   → navigate /{slug}/pencatat/startlist. Sidebar/F5 berikut OK. acaraList kosong tanpa PERMISSION_DENIED.
-2. B4/B5 BIB: prefix unik seluruh tenant (kini per kategori) + nombor BIB atomik (kini max+1 skrin).
+1. ~~Bug StartList pencatat "Tiada acara."~~ SIASAT 2026-12-19: BUKAN bug live — artifak EMULATOR.
+   Emulator Firestore = HTTP/1.1 long-poll; Chrome had 6 sambungan/host. Tab pencatat lain (listener
+   `PencatatLayout`/`useLesen`) pegang sambungan → query acara beratur ~40s → UI papar "Tiada acara."
+   (tiada state loading). Diulang dgn 2 tab pencatat lain terbuka (tanpa /login); tutup tab → terus
+   selesai. Live guna HTTP/2 → tiada had ini. Uji emulator: buka ≤2 tab aplikasi serentak.
+   StartList kini ada status muat (`muatAcara` memuat/siap/ralat + Cuba Lagi). PENTING: `getDocs`
+   luar talian pulang cache KOSONG (bukan ralat) → semak `snap.metadata.fromCache` (dulu "Tiada acara."
+   palsu bila internet padang lemah — boleh berlaku di LIVE). Halaman lain belum disemak corak ini.
+2. ~~B4/B5 BIB~~ SIAP 2026-12-19 — lihat seksyen "BIB Unik + Atomik" di bawah.
 3. F5 pilot ID murid tanpa KP (1 sekolah rumah sukan → 1 daerah).
 4. `tenants/*/users` (kodAkses + pinHash pencatat) baca awam — perlu Cloud Function.
 **Alat ujian:** `VITE_USE_EMULATOR=1 npx vite --port 5188` + `firebase emulators:start --only firestore,auth`
@@ -20,7 +25,25 @@ tenant `t_e2e` slug `e2e`, 2 sekolah SKA/SKB, 12 murid (6 KP + 6 ID), acara 101/
 `binaDocAcara`; kej perlu `createdAt` untuk SchoolLanding. Tab Chrome baharu TIDAK kongsi login (per-tab).
 Claude TIDAK taip kata laluan/PIN sebenar di live — uji live perlu user log masuk dalam tab kumpulan Claude.
 
-## Superadmin — Edit Maklumat Sekolah (deployed 2026-12-19, 84ed710 — BELUM diuji browser)
+## BIB Unik + Atomik — B4/B5 (2026-12-19)
+noBib = identiti murid mulai heat (keputusan/pingat/rekod). Dua lubang ditutup:
+- **B4 prefix unik SELURUH tenant** (dulu unik dalam kategori → SR & SM boleh prefix sama → BIB kembar):
+  SekolahSetup borang (tambah/edit), import Excel sekolah (`ralatPrefixImport` — fail + sedia ada),
+  `CiptaRumahPantas` (`prefixSedia`). Data lama bertindih → banner amber `prefixBertindih(list)`;
+  TIADA migrasi automatik (admin edit sendiri).
+- **B5 BIB atomik** `utils/bibTempah.js`: `tempahBib(schoolId, kod, sekolahData, n, bibSkrin)` —
+  transaction kaunter `pendaftaran_counter/bib_{kod}` `{lastNum, prefix}`; n = max(kaunter jika prefix
+  sama, BIB tertinggi di skrin, bibMula−1). Prefix ditukar → kaunter lama diabai. Nombor TIDAK diguna semula.
+  `semakBibBertindih(schoolId, bibs, idSendiri)` — query `atlet where noBib in` (≤30/kumpulan) dari
+  pelayan, seluruh tenant; mesej `mesejBibBertindih` papar BIB + kod sekolah SAHAJA (tiada nama — PDPA).
+- Dipakai: PP AtletModal (auto bila `pakaiBib===false`; semak manual), import KP + import tanpa KP
+  (semak manual DULU, baru tempah auto → import dibatalkan tidak bazir kaunter; batal SELURUH import bila
+  tindih), admin PendaftaranSetup (semak). Pratonton BIB di import = `bibSeterusnya` (skrin sahaja).
+- Bonus: SekolahSetup Edit ranap bila doc tiada `daerah`/`email`/`negeri` (data lama) — dibaiki `|| ''`.
+- Ujian: test-bib 27/27 · emulator rules sebenar `test-bib-tempah` 17/17 (scratchpad: 20 serentak unik,
+  import+tunggal serentak, tanpa login ditolak, silang sekolah, >30 BIB) · browser E2E PP + admin.
+
+## Superadmin — Edit Maklumat Sekolah (deployed 2026-12-19, 84ed710 — user uji live LULUS)
 - SuperadminPanel ⋯ → **✏️ Edit Maklumat** → `ModalEditSekolah`: nama sekolah, daerah, nama admin,
   slug, emel admin.
 - `auth.kemaskiniMaklumatSekolah` (updateDoc tenants). `auth.tukarSlugSekolah`: `janaSlug`, tolak
@@ -1651,4 +1674,6 @@ Kajian penuh: `KAJIAN-ID-MURID.md` (deep/blind check, smoke, pilot, fasa F0–F5
 - Jangan sort finalis guna `(keputusan ?? 999)` — guna `bandingFinalis`
 - Jangan banding atlet ikut `noKP` sahaja dalam data mata_olahragawan/heat — tiada noKP (PDPA);
   guna `noBib` (lihat `samaAtlet` Olahragawan). Zon daftar: guna `samaIdAtlet`/`idAtlet`, JANGAN `a.noKP === b.noKP`
+- Jangan tulis BIB baharu guna `bibSeterusnya` (max+1 skrin) — itu pratonton sahaja; tulis guna
+  `tempahBib` + `semakBibBertindih` (bibTempah.js). Jangan longgarkan prefix BIB kepada "unik per kategori"
 - **Jangan ubah kod tanpa izin user**

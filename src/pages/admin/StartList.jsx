@@ -1634,6 +1634,10 @@ export default function StartList() {
   PAKAI_BIB = kejPakaiBib
   const [kejPeringkat, setKejPeringkat]  = useState('')
   const [acaraList, setAcaraList]        = useState([])
+  // Status muat kejohanan + acara: 'memuat' | 'siap' | 'ralat' — tanpa ini rangkaian
+  // perlahan nampak seperti "Tiada acara." (pencatat sangka acara hilang)
+  const [muatAcara, setMuatAcara]        = useState('memuat')
+  const [muatTick, setMuatTick]          = useState(0)   // butang Cuba Lagi
   const [selectedAcara, setSelectedAcara]= useState(null)
   const [pesertaList, setPesertaList]    = useState([])  // dari pendaftaran
   const [atletBibMap, setAtletBibMap]    = useState({})  // idAtlet (doc id atlet) → noBib (authoritative)
@@ -1741,6 +1745,7 @@ export default function StartList() {
   // Fetch kejohanan aktif
   useEffect(() => {
     if (!schoolId) return
+    setMuatAcara('memuat')
     getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
       .then(snap => {
         if (!snap.empty) {
@@ -1750,13 +1755,18 @@ export default function StartList() {
           setKejDefaultLorong(d.data().defaultLorong || 8)
           setKejPakaiBib(d.data().pakaiBib !== false)
           setKejPeringkat(d.data().peringkat || '')
+        } else if (snap.metadata.fromCache) {
+          setMuatAcara('ralat')  // luar talian: SDK pulang cache kosong, bukan "tiada kejohanan"
+        } else {
+          setMuatAcara('siap')   // tiada kejohanan aktif — bukan ralat
         }
-      }).catch(() => {})
-  }, [schoolId])
+      }).catch(e => { console.error('StartList: gagal muat kejohanan', e); setMuatAcara('ralat') })
+  }, [schoolId, muatTick])
 
   // Fetch acara + jadual bila kejohanan berubah
   useEffect(() => {
     if (!selectedKej || !schoolId) { setAcaraList([]); setSelectedAcara(null); setPesertaCountMap({}); setJadualMap({}); return }
+    setMuatAcara('memuat')
     // Muat wa_config — lorongKumpulan (final) + lorongHeatRemove (heat)
     getDoc(doc(db, 'tenants', schoolId, 'tetapan', 'waConfig'))
       .then(d => {
@@ -1797,6 +1807,8 @@ export default function StartList() {
     getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'acara'), orderBy('kategoriKod')))
       .then(async snap => {
         const acaraDocs = snap.docs.map(d => { const data = d.data(); return { id: d.id, ...data, aceraId: data.aceraId || d.id } })
+        // Luar talian: SDK pulang cache kosong — jangan papar "Tiada acara." palsu
+        if (acaraDocs.length === 0 && snap.metadata.fromCache) { setMuatAcara('ralat'); return }
         setAcaraList(acaraDocs)
         setSelectedAcara(null)
 
@@ -1828,7 +1840,8 @@ export default function StartList() {
         } catch { /* koleksi jadual mungkin tiada — abaikan, acara sudah cukup */ }
 
         setJadualMap(map)
-      }).catch(() => {})
+        setMuatAcara('siap')
+      }).catch(e => { console.error('StartList: gagal muat acara', e); setMuatAcara('ralat') })
     // Fetch pengesahan semua sekolah
     getDocs(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'pengesahan'))
       .then(snap => {
@@ -1836,7 +1849,7 @@ export default function StartList() {
         snap.docs.forEach(d => { map[d.id] = d.data() })
         setPengesahanMap(map)
       }).catch(() => {})
-  }, [selectedKej])
+  }, [selectedKej, muatTick])
 
   // Fetch peserta count semua acara (untuk status panel)
   useEffect(() => {
@@ -3124,7 +3137,31 @@ export default function StartList() {
         </div>
       </div>
 
-      {selectedKej && viewMode === 'status' && (() => {
+      {/* Status muat — elak "Tiada acara." palsu bila rangkaian perlahan / gagal */}
+      {muatAcara === 'memuat' && (
+        <div className="bg-white rounded-xl border border-gray-100 shadow-sm py-12 text-center">
+          <div className="w-6 h-6 mx-auto mb-3 border-2 border-[#003399] border-t-transparent rounded-full animate-spin" />
+          <p className="text-sm text-gray-500 font-semibold">Memuatkan acara…</p>
+          <p className="text-[11px] text-gray-400 mt-1">Jika lambat, semak sambungan internet.</p>
+        </div>
+      )}
+      {muatAcara === 'ralat' && (
+        <div className="bg-red-50 rounded-xl border border-red-200 py-10 text-center">
+          <p className="text-sm font-semibold text-red-700">Gagal memuatkan acara.</p>
+          <p className="text-[11px] text-red-500 mt-1">Semak sambungan internet, kemudian cuba lagi.</p>
+          <button onClick={() => setMuatTick(t => t + 1)}
+            className="mt-3 px-4 py-2 text-xs font-bold bg-[#003399] text-white rounded-xl hover:bg-[#002288] transition-colors">
+            Cuba Lagi
+          </button>
+        </div>
+      )}
+      {muatAcara === 'siap' && !selectedKej && (
+        <div className="bg-white rounded-xl border border-gray-100 shadow-sm py-12 text-center">
+          <p className="text-sm text-gray-400">Tiada kejohanan aktif.</p>
+        </div>
+      )}
+
+      {muatAcara === 'siap' && selectedKej && viewMode === 'status' && (() => {
         // ── Status Panel ──────────────────────────────────────────────────────
         const acaraAktif = acaraList.filter(a => a.isAktif !== false)
         const totalAcara = acaraAktif.length
@@ -3530,7 +3567,7 @@ export default function StartList() {
       })()}
 
       {/* ── Tab Hari ──────────────────────────────────────────────────────────── */}
-      {selectedKej && viewMode === 'hari' && (() => {
+      {muatAcara === 'siap' && selectedKej && viewMode === 'hari' && (() => {
         const TBA = '__tba__' // tab maya untuk acara tanpa tarikh
         // Kumpul semua tarikh unik dari acara aktif; acara tanpa tarikh → TBA
         const tarikhSet = new Set()
@@ -3786,7 +3823,7 @@ export default function StartList() {
         )
       })()}
 
-      {selectedKej && viewMode === 'acara' && (
+      {muatAcara === 'siap' && selectedKej && viewMode === 'acara' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
 
           {/* ── Kiri: Senarai Acara ── */}

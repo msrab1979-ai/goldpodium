@@ -13,6 +13,7 @@ import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
 import PasswordInput from '../../components/ui/PasswordInput'
 import { hashPin } from '../../utils/hashPin'
+import { prefixBertindih, ralatPrefixImport } from '../../utils/bibUtils'
 import {
   MOD_RUMAH, MOD_SEKOLAH, JENIS_RUMAH, WARNA_RUMAH, istilah, setCacheMod,
   kodDariNama, prefixDariNama,
@@ -201,6 +202,16 @@ function ImportSekolahModal({ onClose, onDone, schoolId }) {
       const parsed = raw.map((r, i) => {
         const norm = normaliseRow(r)
         return { data: norm, idx: i + 2, ...validateImportRowSekolah(norm) }
+      })
+      // B4: prefix BIB mesti unik seluruh tenant (fail + sekolah sedia ada)
+      const sediaSnap = await getDocs(collection(db, 'tenants', schoolId, 'sekolah'))
+      const ralatP = ralatPrefixImport(
+        parsed.map(p => ({ kod: p.data.kodSekolah, prefix: p.data.bibPrefix })),
+        sediaSnap.docs.map(d => ({ id: d.id, ...d.data() })))
+      ralatP.forEach((m, i) => {
+        if (!m) return
+        parsed[i].errors = [...parsed[i].errors, m]
+        parsed[i].status = 'error'
       })
       setRows(parsed)
       setStep('preview')
@@ -524,21 +535,18 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
         }
       }
 
-      // Semak bibPrefix unik dalam kategori yang sama sahaja — prefix sama OK jika kategori berbeza
+      // B4: bibPrefix mesti unik SELURUH tenant — noBib ialah identiti murid dalam heat/
+      // keputusan; dulu unik dalam kategori sahaja → sekolah SR & SM boleh dapat BIB kembar
       const prefixBaru   = form.bibPrefix.trim().toUpperCase()
-      const kategoriSemasa = form.kategori?.trim() || ''
       const prefixBerubah = isEdit ? prefixBaru !== (initial?.bibPrefix || '').toUpperCase() : true
       if (prefixBerubah) {
         const prefixSnap = await getDocs(query(
           collection(db, 'tenants', schoolId, 'sekolah'),
           where('bibPrefix', '==', prefixBaru)
         ))
-        const clash = prefixSnap.docs.find(d =>
-          d.id !== kodBaru && d.id !== kodLama &&
-          (d.data().kategori || '').trim() === kategoriSemasa
-        )
+        const clash = prefixSnap.docs.find(d => d.id !== kodBaru && d.id !== kodLama)
         if (clash) {
-          setErr(`BIB Prefix "${prefixBaru}" sudah digunakan oleh ${clash.data().namaSekolah} (${clash.id}) dalam kategori ${kategoriSemasa}. Prefix mesti unik dalam kategori yang sama.`)
+          setErr(`BIB Prefix "${prefixBaru}" sudah digunakan oleh ${clash.data().namaSekolah} (${clash.id}). Prefix mesti unik supaya Nombor Badan tidak bertindih.`)
           setBusy(false)
           return
         }
@@ -588,9 +596,9 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
           kodSekolah:  kodBaru,
           namaSekolah: form.namaSekolah.trim(),
           kategori:    form.kategori,
-          negeri:      form.negeri,
-          daerah:      form.daerah.trim(),
-          email:       form.email.trim(),
+          negeri:      form.negeri || '',
+          daerah:      (form.daerah || '').trim(),
+          email:       (form.email || '').trim(),
           bibPrefix:   form.bibPrefix.trim().toUpperCase(),
           bibMula:     Number(form.bibMula) || 1,
           bibFormat:   Number(form.bibFormat) || 3,
@@ -606,9 +614,9 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
         const updateData = {
           namaSekolah: form.namaSekolah.trim(),
           kategori:    form.kategori,
-          negeri:      form.negeri,
-          daerah:      form.daerah.trim(),
-          email:       form.email.trim(),
+          negeri:      form.negeri || '',
+          daerah:      (form.daerah || '').trim(),
+          email:       (form.email || '').trim(),
           bibPrefix:   form.bibPrefix.trim().toUpperCase(),
           bibMula:     Number(form.bibMula) || 1,
           bibFormat:   Number(form.bibFormat) || 3,
@@ -1179,7 +1187,7 @@ function barisRumah(nama, hex) {
   return { nama, warna: hex, bibPrefix: prefixDariNama(nama) }
 }
 
-function CiptaRumahPantas({ schoolId, sedia, onSiap }) {
+function CiptaRumahPantas({ schoolId, sedia, prefixSedia = [], onSiap }) {
   const [baris, setBaris] = useState(() =>
     WARNA_RUMAH.slice(0, 4)
       .filter(w => !sedia.includes(kodDariNama(w.nama)))
@@ -1212,6 +1220,8 @@ function CiptaRumahPantas({ schoolId, sedia, onSiap }) {
     if (prefixs.some(p => !p)) return setErr('Setiap rumah perlu Prefix BIB.')
     const pUlang = prefixs.find((p, i) => prefixs.indexOf(p) !== i)
     if (pUlang) return setErr(`Prefix BIB "${pUlang}" berulang — setiap rumah perlu prefix berbeza.`)
+    const pSedia = prefixs.find(p => prefixSedia.includes(p))
+    if (pSedia) return setErr(`Prefix BIB "${pSedia}" sudah digunakan oleh rumah/sekolah sedia ada.`)
 
     setBusy(true)
     try {
@@ -1675,8 +1685,22 @@ export default function SekolahSetup() {
         <CiptaRumahPantas
           schoolId={schoolId}
           sedia={list.map(s => s.kodSekolah)}
+          prefixSedia={list.map(s => (s.bibPrefix || '').toUpperCase()).filter(Boolean)}
           onSiap={() => { setCiptaRumah(false); fetchList() }}
         />
+      )}
+
+      {/* B4: prefix BIB bertindih (data lama — dulu dibenarkan beza kategori) → BIB kembar */}
+      {prefixBertindih(list).length > 0 && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3">
+          <p className="text-xs font-bold text-amber-800">⚠ Prefix BIB bertindih — Nombor Badan boleh berulang antara {ist.unit.toLowerCase()}</p>
+          <ul className="mt-1 text-[11px] text-amber-700 space-y-0.5">
+            {prefixBertindih(list).map(t => (
+              <li key={t.prefix}><span className="font-mono font-bold">{t.prefix}</span>: {t.sekolah.map(s => `${s.namaSekolah || s.kodSekolah} (${s.kodSekolah || s.id})`).join(' · ')}</li>
+            ))}
+          </ul>
+          <p className="mt-1 text-[11px] text-amber-700">Edit salah satu dan beri prefix berbeza sebelum murid didaftar.</p>
+        </div>
       )}
 
       {/* Panel Jenis Sekolah Dinamik — mod rumah guna satu jenis automatik, disorok */}

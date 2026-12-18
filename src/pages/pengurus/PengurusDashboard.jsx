@@ -29,6 +29,7 @@ import { bacaPakaiNoKP, tempahIdMurid } from '../../utils/tetapanMurid'
 import { kiraKategori, senaraiKategoriLayak, padanJantina, warnaBadgeKategori } from '../../utils/kategoriUtils'
 import { acaraIsKumpulan, hadRelay, sahSaizPasukan, teksSaizPasukan, semakKuotaJantina, teksKuotaJantina } from '../../utils/hadAcaraUtils'
 import { bibSeterusnya, prefixBib } from '../../utils/bibUtils'
+import { tempahBib, semakBibBertindih, mesejBibBertindih } from '../../utils/bibTempah'
 import { kemasKelas, semakKelasUmur } from '../../utils/kelasUtils'
 import { buangLajurBib } from '../../utils/startListPdfUtils'
 import { bacaModTenant, MOD_RUMAH } from '../../utils/modTenant'
@@ -346,13 +347,23 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
     }
     // Tambah tanpa KP: ID ditempah dalam try (kaunter transaction)
     let docAtlet    = tanpaKP ? (isEdit ? idAtlet(initial) : null) : finalNoKP
-    const finalBib  = fullNoBib.trim().toUpperCase()
+    let finalBib    = fullNoBib.trim().toUpperCase()
     const bibDup    = (existingBibs || []).filter(b => b === finalBib)
     const isSameBib = isEdit && initial?.noBib === finalBib
     if (bibDup.length > 0 && !isSameBib) return setErr(`Nombor Badan "${finalBib}" sudah digunakan.`)
 
     setSaving(true)
     try {
+      // BIB automatik (tidak pakai BIB) ditempah atomik; semua BIB disemak seluruh tenant
+      // dari pelayan sebelum tulis — senarai skrin mungkin lapuk (peranti lain / sekolah lain)
+      if (!pakaiBib && !initial?.noBib) {
+        [finalBib] = await tempahBib(schoolId, kodSekolah, sekolahData, 1, existingBibs)
+      }
+      if (!(isEdit && initial?.noBib === finalBib)) {
+        const tindih = await semakBibBertindih(schoolId, [finalBib], isEdit && docAtlet ? [docAtlet] : [])
+        if (tindih.length > 0) return setErr(mesejBibBertindih(tindih))
+      }
+
       // Padam pendaftaran lama jika maklumat kritikal berubah
       if (sensitiveChanged && acaraCount > 0 && kejohananId) {
         const batch = writeBatch(db)
@@ -727,9 +738,11 @@ function ImportAtletModal({ schoolId, kodSekolah, sekolahData, existingBibs, onC
           if (!nama) errs.push('Nama kosong')
 
           let noBib = String((colNoBib && r[colNoBib]) || '').trim().toUpperCase()
+          let bibAuto = false   // pratonton sahaja — nombor sebenar ditempah semasa simpan
           if (!noBib && !pakaiBib) {
             noBib = bibSeterusnya(bibJana, pfxJana, fmtJana, sekolahData?.bibMula || 1)
             bibJana.push(noBib)
+            bibAuto = true
           }
           if (!noBib) errs.push('No. BIB kosong — wajib diisi')
           else if (bibSet.has(noBib)) errs.push(`No. BIB "${noBib}" sudah digunakan`)
@@ -741,7 +754,7 @@ function ImportAtletModal({ schoolId, kodSekolah, sekolahData, existingBibs, onC
           if (noKP && !tarikhLahir) errs.push('Tarikh lahir tidak dapat dikesan dari No. K/P')
 
           const kelas = colKelas ? kemasKelas(r[colKelas]) : ''
-          return { row: i + 2, noKP, noKPRaw, nama, jantina, tarikhLahir, noBib, kelas, errs }
+          return { row: i + 2, noKP, noKPRaw, nama, jantina, tarikhLahir, noBib, bibAuto, kelas, errs }
         })
 
         setRows(parsed)
@@ -753,10 +766,22 @@ function ImportAtletModal({ schoolId, kodSekolah, sekolahData, existingBibs, onC
   }
 
   async function handleSave() {
-    const valid = rows.filter(r => r.errs.length === 0)
+    const valid = rows.filter(r => r.errs.length === 0).map(r => ({ ...r }))
     if (valid.length === 0) return
     setSaving(true)
     try {
+      // BIB disemak seluruh tenant (pelayan): manual dulu, baru tempah automatik (atomik) —
+      // import yang dibatalkan tidak membazir nombor kaunter
+      const auto = valid.filter(r => r.bibAuto)
+      const idSendiri = valid.map(r => r.noKP)
+      let tindih = await semakBibBertindih(schoolId, valid.filter(r => !r.bibAuto).map(r => r.noBib), idSendiri)
+      if (tindih.length === 0 && auto.length > 0) {
+        const bibs = await tempahBib(schoolId, kodSekolah, sekolahData, auto.length, existingBibs)
+        auto.forEach((r, i) => { r.noBib = bibs[i] })
+        tindih = await semakBibBertindih(schoolId, bibs, idSendiri)
+      }
+      if (tindih.length > 0) { setFileErr(`Import dibatalkan — ${mesejBibBertindih(tindih)}`); return }
+
       // Semak mana yang dah exist — satu batch parallel read
       const snapshots = await Promise.all(
         valid.map(r => getDoc(doc(db, 'tenants', schoolId, 'atlet', r.noKP)))
@@ -1087,7 +1112,8 @@ function ImportMuridTanpaKPModal({ schoolId, kodSekolah, sekolahData, existingBi
           // BIB: murid sedia ada boleh kekal BIB sendiri; kosong = kekal (sedia) / automatik (baharu)
           let noBib = String((col.noBib && r[col.noBib]) || '').trim().toUpperCase()
           if (!noBib && sedia) noBib = sedia.noBib || ''
-          if (!noBib && !sedia) { noBib = bibSeterusnya(bibJana, pfxJana, fmtJana, sekolahData?.bibMula || 1); bibJana.push(noBib) }
+          let bibAuto = false   // pratonton sahaja — nombor sebenar ditempah semasa simpan
+          if (!noBib && !sedia) { noBib = bibSeterusnya(bibJana, pfxJana, fmtJana, sekolahData?.bibMula || 1); bibJana.push(noBib); bibAuto = true }
           const bibMilikSendiri = sedia && noBib === sedia.noBib
           if (noBib && !bibMilikSendiri) {
             if (bibSet.has(noBib)) errs.push(`No. BIB "${noBib}" sudah digunakan`)
@@ -1095,7 +1121,7 @@ function ImportMuridTanpaKPModal({ schoolId, kodSekolah, sekolahData, existingBi
           }
           if (noBib) seenBib.add(noBib)
 
-          return { row: i + 2, id, sedia: !!sedia, nama, jantina, tahun, kelas, noBib, errs }
+          return { row: i + 2, id, sedia: !!sedia, nama, jantina, tahun, kelas, noBib, bibAuto, errs }
         })
         setRows(parsed)
       } catch (ex) {
@@ -1106,10 +1132,22 @@ function ImportMuridTanpaKPModal({ schoolId, kodSekolah, sekolahData, existingBi
   }
 
   async function handleSave() {
-    const valid = rows.filter(r => r.errs.length === 0)
+    const valid = rows.filter(r => r.errs.length === 0).map(r => ({ ...r }))
     if (valid.length === 0) return
     setSaving(true)
     try {
+      // BIB disemak seluruh tenant (pelayan): manual dulu, baru tempah automatik (atomik) —
+      // import yang dibatalkan tidak membazir nombor kaunter
+      const auto = valid.filter(r => r.bibAuto)
+      const idSendiri = valid.filter(r => r.sedia).map(r => r.id)
+      let tindih = await semakBibBertindih(schoolId, valid.filter(r => !r.bibAuto).map(r => r.noBib), idSendiri)
+      if (tindih.length === 0 && auto.length > 0) {
+        const bibs = await tempahBib(schoolId, kodSekolah, sekolahData, auto.length, existingBibs)
+        auto.forEach((r, i) => { r.noBib = bibs[i] })
+        tindih = await semakBibBertindih(schoolId, bibs, idSendiri)
+      }
+      if (tindih.length > 0) { setFileErr(`Import dibatalkan — ${mesejBibBertindih(tindih)}`); return }
+
       const baru  = valid.filter(r => !r.sedia)
       const kemas = valid.filter(r => r.sedia)
       const ids   = baru.length > 0 ? await tempahIdMurid(schoolId, kodSekolah, baru.length) : []
