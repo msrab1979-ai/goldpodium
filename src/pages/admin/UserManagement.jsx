@@ -2,12 +2,13 @@ import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   collection, getDocs, doc, addDoc, updateDoc, deleteDoc, deleteField, setDoc,
-  serverTimestamp, Timestamp, query, orderBy,
+  serverTimestamp, Timestamp,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
 import PasswordInput from '../../components/ui/PasswordInput'
 import { hashPin } from '../../utils/hashPin'
+import { selarasIndeksKodAkses } from '../../utils/kodAksesIndex'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -245,6 +246,7 @@ async function exportPDF(users) {
 export default function UserManagement() {
   const [users,      setUsers]      = useState([])
   const [loading,    setLoading]    = useState(true)
+  const [usersSah,   setUsersSah]   = useState(false)   // senarai dimuat berjaya (indeks selamat diselaras)
   const [modal,      setModal]      = useState(null)
   const [filterRole, setFilterRole] = useState('semua')
   const [search,     setSearch]     = useState('')
@@ -267,9 +269,14 @@ export default function UserManagement() {
     if (!schoolId) return
     setLoading(true)
     try {
-      const snap = await getDocs(query(collection(db, 'tenants', schoolId, 'users'), orderBy('createdAt', 'desc')))
-      setUsers(snap.docs.map(d => ({ uid: d.id, ...d.data() })))
+      // Susun dalam JS — orderBy('createdAt') menyembunyikan pengguna tanpa medan itu (data
+      // lama/manual), dan indeks kodAkses mesti merangkumi SEMUA pengguna
+      const snap = await getDocs(collection(db, 'tenants', schoolId, 'users'))
+      const masa = u => u.createdAt?.toMillis?.() ?? 0
+      setUsers(snap.docs.map(d => ({ uid: d.id, ...d.data() })).sort((a, b) => masa(b) - masa(a)))
+      setUsersSah(true)
     } catch {
+      setUsersSah(false)
       setUsers([])
     } finally {
       setLoading(false)
@@ -277,6 +284,13 @@ export default function UserManagement() {
   }, [schoolId])
 
   useEffect(() => { fetchUsers() }, [fetchUsers, schoolId])
+
+  // Indeks log masuk pencatat (kodAkses → userDocId, tanpa pinHash) — diselaraskan setiap kali
+  // senarai berubah (tambah/edit/aktif/padam). Tulis hanya yang berbeza; gagal = tidak kritikal.
+  useEffect(() => {
+    if (!schoolId || loading || !usersSah) return
+    selarasIndeksKodAkses(schoolId, users).catch(e => console.error('Indeks kod akses:', e))
+  }, [schoolId, users, loading, usersSah])
 
   async function toggleAktif(u) {
     setToggling(u.uid)

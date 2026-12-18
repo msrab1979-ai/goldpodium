@@ -261,9 +261,20 @@ service cloud.firestore {
     }
 
     // ─── Users per-tenant (pencatat records) ──────────────────────────────────
+    // Akaun pencatat (kodAkses + pinHash). Tulis: admin/superadmin SAHAJA — dulu canWriteTenant
+    // membenarkan sesi PP/pencatat menukar pinHash pengguna lain. Baca masih awam (login lama);
+    // fasa B menutupnya selepas semua tenant ada indeks kodAkses (lihat di bawah).
     match /tenants/{schoolId}/users/{uid} {
       allow read:  if true;
-      allow write: if canWriteTenant(schoolId);
+      allow write: if isSuperadmin() || isAdminOfSchool(schoolId);
+    }
+
+    // Indeks log masuk pencatat: kodAkses → { userDocId, nama, role, isAktif } — TIADA rahsia.
+    // `get` sahaja untuk awam (perlu tahu kod akses tepat); senarai/tulis admin sahaja.
+    match /tenants/{schoolId}/kodAkses/{kod} {
+      allow get:   if true;
+      allow list:  if isSuperadmin() || isAdminOfSchool(schoolId);
+      allow write: if isSuperadmin() || isAdminOfSchool(schoolId);
     }
 
     // ─── Login attempts per-tenant ────────────────────────────────────────────

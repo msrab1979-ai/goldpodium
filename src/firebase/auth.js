@@ -16,6 +16,7 @@ import {
 import { auth, db, SUPERADMIN_EMAIL, secondaryAuth, APP_URL } from './config'
 import { alertFailedLogin, alertSuperadminNewDevice } from './telegram'
 import { hashPin } from '../utils/hashPin'
+import { kodAksesSah } from '../utils/kodAksesIndex'
 
 // ── Session key ───────────────────────────────────────────────────────────────
 
@@ -237,6 +238,7 @@ export async function pulihSesiAnon(sesi) {
       schoolId,
       kodAkses:  sesi.kodAkses || '',
       userDocId: sesi.userDocId || sesi.uid,
+      ...(sesi.pinHash ? { pinHash: sesi.pinHash } : {}),
       createdAt: serverTimestamp(),
       expireAt:  lapan(),
     }))
@@ -656,49 +658,75 @@ export async function loginPencatat(slug, kodAkses, pin) {
   const attemptKey = `pencatat_${schoolId}_${kodAkses}`
   await checkRateLimit(attemptKey)
 
-  // 3. Cari user dalam tenant
-  const usersSnap = await getDocs(
-    query(collection(db, 'tenants', schoolId, 'users'), where('kodAkses', '==', kodAkses))
-  )
-  if (usersSnap.empty) {
+  // 3. Cari user — indeks `kodAkses/{KOD}` (get sahaja, TIADA pinHash). Tenant yang belum
+  //    diindeks (admin belum buka Pengurusan Pengguna) → cara lama: query koleksi users.
+  let userDocId = null
+  let userData  = null
+  const idx = kodAksesSah(kodAkses)
+    ? await getDoc(doc(db, 'tenants', schoolId, 'kodAkses', kodAkses)).catch(() => null)
+    : null
+  if (idx?.exists()) {
+    userDocId = idx.data().userDocId
+    userData  = { nama: idx.data().nama, role: idx.data().role, isAktif: idx.data().isAktif }
+  } else {
+    const usersSnap = await getDocs(
+      query(collection(db, 'tenants', schoolId, 'users'), where('kodAkses', '==', kodAkses))
+    ).catch(() => null)
+    if (usersSnap && !usersSnap.empty) {
+      userDocId = usersSnap.docs[0].id
+      userData  = usersSnap.docs[0].data()
+    }
+  }
+  if (!userDocId) {
     await recordFailedAttempt(attemptKey)
     throw new Error('Kod akses tidak dijumpai.')
   }
-
-  const userDoc  = usersSnap.docs[0]
-  const userData = userDoc.data()
 
   if (userData.isAktif === false) {
     throw new Error('Akaun ini tidak aktif. Hubungi pentadbir sekolah.')
   }
 
-  // 4. Verify PIN
+  // 4. Verify PIN — semak di klien bila doc users masih boleh dibaca; bila rules sudah
+  //    menutup bacaan users, rules sesi yang membanding pinHash (lihat firestore.rules).
   const pinHash = await hashPin(pin)
-  if (pinHash !== userData.pinHash) {
+  if (!userData.pinHash) {
+    const u = await getDoc(doc(db, 'tenants', schoolId, 'users', userDocId)).catch(() => null)
+    if (u?.exists()) userData = { ...userData, ...u.data() }
+  }
+  if (userData.pinHash && pinHash !== userData.pinHash) {
     await recordFailedAttempt(attemptKey)
     throw new Error('PIN tidak betul.')
   }
-
-  await clearAttempts(attemptKey)
 
   // 5+6. Sign in anonymously (buang sesi bukan-anon dulu + tunggu token selari)
   // & tulis session doc dengan retry — elak race "Missing or insufficient
   // permissions". Tiap pencatat dapat token unik walaupun kongsi PIN yang sama.
   //    Path: tenants/{schoolId}/sessions/{anonUid}
   //    Rules cegah cross-tenant: anonUid dari Sekolah A tak boleh cipta session di Sekolah B
-  const anonUid = await writeSessionAnon(schoolId, () => ({
-    role:      userData.role || 'pencatat',
-    schoolId,
-    kodAkses,
-    userDocId: userDoc.id,
-    createdAt: serverTimestamp(),
-    expireAt:  Timestamp.fromMillis(Date.now() + 8 * 60 * 60 * 1000),
-  }))
+  let anonUid
+  try {
+    anonUid = await writeSessionAnon(schoolId, () => ({
+      role:      userData.role || 'pencatat',
+      schoolId,
+      kodAkses,
+      userDocId,
+      pinHash,
+      createdAt: serverTimestamp(),
+      expireAt:  Timestamp.fromMillis(Date.now() + 8 * 60 * 60 * 1000),
+    }))
+  } catch (e) {
+    // PIN tidak dapat disemak di klien → penolakan rules bermaksud PIN salah
+    if (!userData.pinHash) { await recordFailedAttempt(attemptKey); throw new Error('PIN tidak betul.') }
+    throw e
+  }
+
+  await clearAttempts(attemptKey)
 
   // 7. Bina session
   return {
-    uid:        userDoc.id,
+    uid:        userDocId,
     anonUid:    anonUid,
+    pinHash,                 // pulihSesiAnon perlu bila rules sesi menyemak pinHash
     email:      userData.email || '',
     name:       userData.nama  || kodAkses,
     role:       userData.role  || 'pencatat',

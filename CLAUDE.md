@@ -18,12 +18,39 @@ doc `tetapan/pendaftaran` → wajib KP). Cara: Admin → Tetapan → Pendaftaran
    palsu bila internet padang lemah — boleh berlaku di LIVE). Halaman lain belum disemak corak ini.
 2. ~~B4/B5 BIB~~ SIAP 2026-12-19 — lihat seksyen "BIB Unik + Atomik" di bawah.
 3. F5 pilot ID murid tanpa KP (1 sekolah rumah sukan → 1 daerah).
-4. `tenants/*/users` (kodAkses + pinHash pencatat) baca awam — perlu Cloud Function.
+4. `tenants/*/users` baca awam — Fasa A deployed (indeks kodAkses, tulis users admin sahaja); **Fasa B
+   (migrasi + kunci rules) MENUNGGU USER** — lihat seksyen "Login Pencatat Tanpa Baca users". Tanpa Cloud Function.
 **Alat ujian:** `VITE_USE_EMULATOR=1 npx vite --port 5188` + `firebase emulators:start --only firestore,auth`
 (Java `/opt/homebrew/opt/openjdk/bin`). Skrip seed (scratchpad sesi lama — tulis semula jika hilang):
 tenant `t_e2e` slug `e2e`, 2 sekolah SKA/SKB, 12 murid (6 KP + 6 ID), acara 101/102/103 via
 `binaDocAcara`; kej perlu `createdAt` untuk SchoolLanding. Tab Chrome baharu TIDAK kongsi login (per-tab).
 Claude TIDAK taip kata laluan/PIN sebenar di live — uji live perlu user log masuk dalam tab kumpulan Claude.
+
+## Login Pencatat Tanpa Baca `users` — Fasa A deployed, Fasa B MENUNGGU USER (2026-12-19)
+Masalah: `tenants/*/users` (kodAkses + pinHash PBKDF2) baca awam → PIN boleh dibrute luar talian.
+Lubang kedua (DITUTUP Fasa A): `users` write = `canWriteTenant` → sesi PP/pencatat boleh tukar
+pinHash / cipta pencatat palsu → kini `isSuperadmin() || isAdminOfSchool()` sahaja.
+- **Indeks** `tenants/{id}/kodAkses/{KOD}` → `{userDocId, nama, role, isAktif}` (TIADA pinHash).
+  Rules: `get` awam, `list`/tulis admin. Util `utils/kodAksesIndex.js` (`binaIndeksKodAkses`,
+  `selarasIndeksKodAkses`). UserManagement selaras automatik setiap senarai berubah (hanya bila
+  fetch berjaya — `usersSah`; senarai dimuat TANPA `orderBy('createdAt')` supaya pengguna lama ikut).
+- **loginPencatat**: indeks dulu (fallback query users lama); PIN disemak di klien bila doc users
+  boleh dibaca; `pinHash` dihantar dalam doc sesi + disimpan `gp_session` (pulihSesiAnon guna).
+  Bila rules menolak sesi & PIN tak dapat disemak di klien → "PIN tidak betul".
+- **Fasa B (BELUM — perlu user):** (1) `ADMIN_PASSWORD=... node --import ./register-loader.mjs
+  migrasi-indeks-kodakses.mjs` (DRY RUN) → `--write` → mesti "✅ Semua pengguna berkod ada indeks".
+  (2) firestore.rules: `users` read → `isSuperadmin() || isAdminOfSchool(schoolId)`; sesi pencatat
+  tambah `&& request.resource.data.pinHash == getUserDoc(...).pinHash` (corak tepat: `janaFasaB`
+  dalam test-kodakses-rules.cjs). (3) deploy rules semasa user ada; uji login pencatat live.
+  Kesan: tab pencatat yang log masuk SEBELUM Fasa A deploy (gp_session tanpa pinHash) perlu log masuk
+  semula jika token hilang. Kod akses huruf kecil dalam users memang tak boleh login (rules banding tepat).
+- Bug lama dibaiki: `useSessionGuard` — pemulihan sesi (token hilang/tab pendua) berlumba dengan
+  `onAuthStateChanged` sendiri → pemulihan kedua → 'invalid' → pengguna dibuang ke landing walau sesi
+  sah. Kini kunci `sedangPulih` + banding `anonUid` dari `gp_session` (bukan context lapuk).
+- Ujian: test-kodakses-rules 26/26 (Fasa A + B) · test-kodakses-indeks 11/11 · browser emulator:
+  fallback, indeks, nyahaktif, Fasa B (users 403, PIN salah/betul), pemulihan pencatat + PP A/B.
+  Skrip migrasi diuji emulator (dry run, tulis, sahkan, idempoten).
+- PP (`sekolah.pinHash`) masih baca awam — isu sama, belum disentuh.
 
 ## BIB Unik + Atomik — B4/B5 (2026-12-19)
 noBib = identiti murid mulai heat (keputusan/pingat/rekod). Dua lubang ditutup:
