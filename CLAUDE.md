@@ -71,9 +71,13 @@ Kajian: `KAJIAN-ACARA-FLOW.md`. Aliran: Kategori → Acara → Jadual → Tetapa
 - **P7** `kej.pakaiBib === false` → PP tak isi BIB (`bibUtils.bibSeterusnya` jana dalaman),
   start list PDF buang lajur BIB (`buangLajurBib`). noBib KEKAL kunci dalaman.
   Skrin pencatat InputKeputusan: lajur BIB disorok (`PAKAI_BIB` + `gridBib`), carian guna
-  nama/kelas (2026-12-18). SchoolLanding (start list + keputusan, prop `pakaiBib`) dan
-  borang teknikal padang `CetakAcara` juga disorok. Slip hadiah memang tiada BIB.
-  Belum: CetakKeputusan admin.
+  nama/kelas (2026-12-18). BIB disorok di SEMUA paparan bila `pakaiBib === false`:
+  SchoolLanding, CetakAcara (borang padang), StartList admin (skrin + 4 PDF ikut hari/
+  balapan/padang), PP (jadual atlet, import, cip Daftar Acara, tab Start List, PDF senarai),
+  Sijil Penyertaan PP, Analisa Pingat, PendaftaranSetup admin, Buku Kejohanan.
+  Corak: `let PAKAI_BIB` modul (diset komponen utama) + `buangLajurBib` untuk PDF (padan
+  'BIB'/'No. BIB'/'No. Badan'/'Nombor Badan'). CetakKeputusan + slip hadiah memang tiada BIB.
+  SENGAJA kekal: HealthCheck (alat teknikal), Backup (eksport data), SekolahSetup (prefix).
 - **Belum dibina:** pingat asing (L/P/tahun) untuk acara Terbuka gabungan.
 - Ujian: test-had-acara 26 · test-pembina-acara 28 · test-jadual 12 · test-final-auto 26 ·
   test-bib 10 · test-acara-simpan-e2e 18 (emulator, rules terbuka di luar repo).

@@ -28,6 +28,7 @@ import { kiraKategori, senaraiKategoriLayak, padanJantina, warnaBadgeKategori } 
 import { acaraIsKumpulan, hadRelay, sahSaizPasukan, teksSaizPasukan, semakKuotaJantina, teksKuotaJantina } from '../../utils/hadAcaraUtils'
 import { bibSeterusnya, prefixBib } from '../../utils/bibUtils'
 import { kemasKelas, semakKelasUmur } from '../../utils/kelasUtils'
+import { buangLajurBib } from '../../utils/startListPdfUtils'
 import { bacaModTenant, MOD_RUMAH } from '../../utils/modTenant'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -40,6 +41,10 @@ const inputCls = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm ' +
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 // kiraKategori / senaraiKategoriLayak / padanJantina — lihat utils/kategoriUtils.js
+
+// Kejohanan tidak pakai BIB (kej.pakaiBib === false) — BIB disorok di semua paparan PP.
+// Diset oleh komponen utama; noBib KEKAL kunci dalaman.
+let PAKAI_BIB = true
 
 // Kira kuota Gate 1 dari data tempatan (pendaftaranList + acaraList + kategoriList).
 // Tiada Firestore call — guna data yang dah diload dalam state.
@@ -842,7 +847,7 @@ function ImportAtletModal({ schoolId, kodSekolah, sekolahData, existingBibs, onC
                         <th className="px-3 py-2.5 text-left text-[9px] font-bold text-gray-400 uppercase tracking-wide">Nama Penuh</th>
                         <th className="px-3 py-2.5 text-center text-[9px] font-bold text-gray-400 uppercase tracking-wide w-20">Jantina</th>
                         <th className="px-3 py-2.5 text-left text-[9px] font-bold text-gray-400 uppercase tracking-wide">Tarikh Lahir</th>
-                        <th className="px-3 py-2.5 text-center text-[9px] font-bold text-gray-400 uppercase tracking-wide">No. BIB</th>
+                        {PAKAI_BIB && <th className="px-3 py-2.5 text-center text-[9px] font-bold text-gray-400 uppercase tracking-wide">No. BIB</th>}
                         <th className="px-3 py-2.5 text-left text-[9px] font-bold text-gray-400 uppercase tracking-wide">Status</th>
                       </tr>
                     </thead>
@@ -860,11 +865,13 @@ function ImportAtletModal({ schoolId, kodSekolah, sekolahData, existingBibs, onC
                                : <span className="text-[9px] text-red-400 font-semibold">—</span>}
                             </td>
                             <td className="px-3 py-2 font-mono text-[10px] text-gray-600">{r.tarikhLahir || <span className="text-red-400 italic text-[9px]">—</span>}</td>
-                            <td className="px-3 py-2 text-center">
-                              {r.noBib
-                                ? <span className="text-[10px] font-black text-[#003399] bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">{r.noBib}</span>
-                                : <span className="text-[9px] text-gray-300">—</span>}
-                            </td>
+                            {PAKAI_BIB && (
+                              <td className="px-3 py-2 text-center">
+                                {r.noBib
+                                  ? <span className="text-[10px] font-black text-[#003399] bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">{r.noBib}</span>
+                                  : <span className="text-[9px] text-gray-300">—</span>}
+                              </td>
+                            )}
                             <td className="px-3 py-2">
                               {isOk
                                 ? <span className="text-[9px] font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded-full border border-green-200">Sah</span>
@@ -1949,7 +1956,7 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-gray-100 bg-gray-50">
-                  <th className="px-3 py-2.5 text-left text-[9px] font-bold text-gray-400 uppercase tracking-wide">BIB</th>
+                  {PAKAI_BIB && <th className="px-3 py-2.5 text-left text-[9px] font-bold text-gray-400 uppercase tracking-wide">BIB</th>}
                   <th className="px-3 py-2.5 text-left text-[9px] font-bold text-gray-400 uppercase tracking-wide">Nama</th>
                   <th className="px-3 py-2.5 text-center text-[9px] font-bold text-gray-400 uppercase tracking-wide">J</th>
                   <th className="px-3 py-2.5 text-left text-[9px] font-bold text-gray-400 uppercase tracking-wide">Tarikh Lahir</th>
@@ -1966,9 +1973,11 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
                   const katVal     = override || katAuto || a.kategoriKod || ''
                   return (
                     <tr key={a.noKP} className={`border-b border-gray-50 hover:bg-gray-50/50 transition-colors ${!a.isAktif?'opacity-50':''}`}>
-                      <td className="px-3 py-2.5">
-                        <span className="text-[10px] font-black font-mono text-[#003399] bg-blue-50 px-2 py-0.5 rounded">{a.noBib || '—'}</span>
-                      </td>
+                      {PAKAI_BIB && (
+                        <td className="px-3 py-2.5">
+                          <span className="text-[10px] font-black font-mono text-[#003399] bg-blue-50 px-2 py-0.5 rounded">{a.noBib || '—'}</span>
+                        </td>
+                      )}
                       <td className="px-3 py-2.5">
                         <p className="font-bold text-gray-800">{a.nama}</p>
                         {a.kelas && <p className="text-[11px] font-semibold text-gray-600">{a.kelas}</p>}
@@ -2643,7 +2652,7 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                                       <div key={p.noBib || p.noKP} className="flex items-center justify-between px-3 py-2 bg-purple-50 border border-purple-100 rounded-lg">
                                         <div className="flex items-center gap-2 min-w-0">
                                           <svg className="w-3.5 h-3.5 text-purple-400 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
-                                          <span className="text-[9px] font-black font-mono text-[#003399] bg-blue-50 px-1.5 py-0.5 rounded">{p.noBib}</span>
+                                          {PAKAI_BIB && <span className="text-[9px] font-black font-mono text-[#003399] bg-blue-50 px-1.5 py-0.5 rounded">{p.noBib}</span>}
                                           <p className="text-xs font-semibold text-gray-800 truncate">{p.namaAtlet}</p>
                                         </div>
                                         <div className="flex items-center gap-1.5 shrink-0">
@@ -2671,7 +2680,7 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                                   <div key={p.noBib || p.noKP} className="flex items-center justify-between px-3 py-2 bg-green-50 border border-green-100 rounded-lg">
                                     <div className="flex items-center gap-2 min-w-0">
                                       <svg className="w-3.5 h-3.5 text-green-500 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
-                                      <span className="text-[9px] font-black font-mono text-[#003399] bg-blue-50 px-1.5 py-0.5 rounded">{p.noBib}</span>
+                                      {PAKAI_BIB && <span className="text-[9px] font-black font-mono text-[#003399] bg-blue-50 px-1.5 py-0.5 rounded">{p.noBib}</span>}
                                       <p className="text-xs font-semibold text-gray-800 truncate">{p.namaAtlet}</p>
                                     </div>
                                     <div className="flex items-center gap-1.5 shrink-0">
@@ -2734,7 +2743,7 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                                             {isChosen && <svg className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>}
                                             {kuotaPenuh && !isChosen && <svg className="w-2.5 h-2.5 text-orange-400" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M18 12H6" /></svg>}
                                           </div>
-                                          <span className={`text-[9px] font-black font-mono px-1.5 py-0.5 rounded shrink-0 ${kuotaPenuh ? 'text-orange-500 bg-orange-50' : 'text-[#003399] bg-blue-50'}`}>{a.noBib || '—'}</span>
+                                          {PAKAI_BIB && <span className={`text-[9px] font-black font-mono px-1.5 py-0.5 rounded shrink-0 ${kuotaPenuh ? 'text-orange-500 bg-orange-50' : 'text-[#003399] bg-blue-50'}`}>{a.noBib || '—'}</span>}
                                           <p className={`text-xs font-semibold truncate ${kuotaPenuh ? 'text-gray-400' : 'text-gray-800'}`}>{a.nama || <span className="italic text-gray-400">Tiada nama</span>}{a.kelas && <span className="font-normal text-gray-500"> · {a.kelas}</span>}</p>
                                         </div>
                                         <div className="flex items-center gap-1 shrink-0">
@@ -3025,6 +3034,7 @@ export default function PengurusDashboard() {
 
   // Shared state
   const [kejohanan,       setKejohanan]       = useState(null)
+  PAKAI_BIB = kejohanan?.pakaiBib !== false
   const [acaraList,       setAcaraList]       = useState([])
   const [pendaftaranList, setPendaftaranList] = useState([])
   const [kategoriList,    setKategoriList]    = useState([])
@@ -3386,7 +3396,7 @@ export default function PengurusDashboard() {
                 <div key={a.noKP} className="bg-white rounded-xl border border-gray-100 shadow-sm px-4 py-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="text-[9px] font-black font-mono text-[#003399] bg-blue-50 px-1.5 py-0.5 rounded shrink-0">{a.noBib || '—'}</span>
+                      {PAKAI_BIB && <span className="text-[9px] font-black font-mono text-[#003399] bg-blue-50 px-1.5 py-0.5 rounded shrink-0">{a.noBib || '—'}</span>}
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-gray-800 truncate">{a.nama}</p>
                         <p className="text-[9px] font-mono text-gray-400">{a.noKP}</p>
@@ -3472,14 +3482,18 @@ export default function PengurusDashboard() {
           const acNama   = acaraIds.map(id => acaraMap[id]?.namaAcara || id).join(', ') || '—'
           rows.push([bil++, noBib, a.nama, a.noKP, a.jantina, kat, acNama])
         })
+      let senaraiHead = [['#', 'Nombor Badan', 'Nama Penuh', 'No. KP', 'J', 'Kat', 'Acara Didaftarkan']]
+      let senaraiBody = rows
+      let senaraiGaya = { 0: { halign: 'center', cellWidth: 8 }, 1: { cellWidth: 22, fontStyle: 'bold' }, 3: { cellWidth: 28, font: 'courier' }, 4: { halign: 'center', cellWidth: 8 }, 5: { halign: 'center', cellWidth: 10 } }
+      if (!PAKAI_BIB) ({ head: senaraiHead, body: senaraiBody, colStyles: senaraiGaya } = buangLajurBib(senaraiHead, senaraiBody, senaraiGaya))
       autoTable(pdf, {
         startY,
-        head: [['#', 'Nombor Badan', 'Nama Penuh', 'No. KP', 'J', 'Kat', 'Acara Didaftarkan']],
-        body: rows,
+        head: senaraiHead,
+        body: senaraiBody,
         styles: { fontSize: 8, cellPadding: 2 },
         headStyles: { fillColor: [0, 51, 153], textColor: 255, fontStyle: 'bold', fontSize: 8 },
         alternateRowStyles: { fillColor: [245, 247, 255] },
-        columnStyles: { 0: { halign: 'center', cellWidth: 8 }, 1: { cellWidth: 22, fontStyle: 'bold' }, 3: { cellWidth: 28, font: 'courier' }, 4: { halign: 'center', cellWidth: 8 }, 5: { halign: 'center', cellWidth: 10 } },
+        columnStyles: senaraiGaya,
         margin: { left: 12, right: 12 },
       })
       // Footer — setara KOAM
@@ -3514,7 +3528,7 @@ export default function PengurusDashboard() {
           const aid      = a.aceraId || a.id
           const peserta  = pesertaSekolahByAcara[aid] || []
           if (peserta.length === 0) return
-          const pesertaNama = peserta.map((p, i) => `${i+1}. ${p.namaAtlet} (${p.noBib || '—'})`).join('\n')
+          const pesertaNama = peserta.map((p, i) => `${i+1}. ${p.namaAtlet}${PAKAI_BIB ? ` (${p.noBib || '—'})` : ''}`).join('\n')
           const katKod  = a.kategoriKod || ''
           const katObj  = kategoriList.find(k => (k.kod || k.id) === katKod)
           const katLabel = katObj?.label || katObj?.nama || katKod || '—'
@@ -3777,13 +3791,13 @@ export default function PengurusDashboard() {
                         </table>
                       ) : (
                         <table className="w-full text-xs">
-                          <thead><tr className="bg-gray-50 border-b border-gray-100"><th className="px-3 py-2 text-center font-bold text-gray-500 text-[10px] w-16">{isPadang ? '#' : 'Lorong'}</th><th className="px-3 py-2 text-left font-bold text-gray-500 text-[10px]">Nama Atlet</th><th className="px-3 py-2 text-center font-bold text-gray-500 text-[10px] w-20">No. Badan</th><th className="px-3 py-2 text-center font-bold text-gray-500 text-[10px] w-20">Heat</th></tr></thead>
+                          <thead><tr className="bg-gray-50 border-b border-gray-100"><th className="px-3 py-2 text-center font-bold text-gray-500 text-[10px] w-16">{isPadang ? '#' : 'Lorong'}</th><th className="px-3 py-2 text-left font-bold text-gray-500 text-[10px]">Nama Atlet</th>{PAKAI_BIB && <th className="px-3 py-2 text-center font-bold text-gray-500 text-[10px] w-20">No. Badan</th>}<th className="px-3 py-2 text-center font-bold text-gray-500 text-[10px] w-20">Heat</th></tr></thead>
                           <tbody className="divide-y divide-gray-50">
                             {pesertaRows.map((p, idx) => (
                               <tr key={idx} className="hover:bg-blue-50/30">
                                 <td className="px-3 py-2 text-center"><span className="font-black text-[#003399] text-sm">{isPadang ? (p.giliran ?? '—') : (p.lorong ?? '—')}</span></td>
                                 <td className="px-3 py-2 font-semibold text-gray-800">{p.namaAtlet || '—'}</td>
-                                <td className="px-3 py-2 text-center font-mono text-gray-600">{p.noBib || '—'}</td>
+                                {PAKAI_BIB && <td className="px-3 py-2 text-center font-mono text-gray-600">{p.noBib || '—'}</td>}
                                 <td className="px-3 py-2 text-center"><span className="text-[9px] font-bold px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded-full">{heatLabel(p._heat)}</span></td>
                               </tr>
                             ))}

@@ -33,6 +33,10 @@ import { cariRekodUntukAcara, formatPrestasiRekod, tahunRekod, lokasiRekod } fro
 import { selectFinalists, getFinalistSetup, getJenisTab, serpentineSeed, bandingFinalis, infoWildcardTanpaMasa, bilHeatSaringan, denganBilHeatSF } from '../../utils/finalistUtils'
 import { rollbackPostRasmi } from '../../utils/postRasmiUtils'
 import { bacaPetaKelas, heatsDenganKelas, namaDenganKelas } from '../../utils/kelasUtils'
+
+// Kejohanan tidak pakai BIB (kej.pakaiBib === false) — lajur BIB disorok di skrin + PDF.
+// Diset oleh komponen utama StartList; noBib KEKAL kunci dalaman.
+let PAKAI_BIB = true
 import {
   WA_LORONG_KUMPULAN_DEFAULT,
   WA_LORONG_HEAT_REMOVE,
@@ -40,8 +44,7 @@ import {
   assignLorongHeat,
   detectJenisLorong,
   katLabel,
-  buatStartListPDFUnified,
-} from '../../utils/startListPdfUtils'
+  buatStartListPDFUnified, buangLajurBib } from '../../utils/startListPdfUtils'
 
 // ─── Helper ───────────────────────────────────────────────────────────────────
 
@@ -574,7 +577,7 @@ function GenerateModal({ acara, peserta, onClose, onGenerated, sekolahMap = {}, 
                           </>
                         ) : (
                           <>
-                            <th className="px-2 py-1 text-left font-bold text-gray-400">BIB</th>
+                            {PAKAI_BIB && <th className="px-2 py-1 text-left font-bold text-gray-400">BIB</th>}
                             <th className="px-2 py-1 text-left font-bold text-gray-400">Nama</th>
                             <th className="px-2 py-1 text-left font-bold text-gray-400">Sekolah</th>
                             {acara?.isTerbuka && <th className="px-2 py-1 text-center font-bold text-orange-500">Kat</th>}
@@ -596,7 +599,7 @@ function GenerateModal({ acara, peserta, onClose, onGenerated, sekolahMap = {}, 
                         ) : (
                           <tr key={p.noBib || idx} className="border-t border-gray-50">
                             <td className="px-2 py-1 text-center font-black text-[#003399]">{isPadang||isMass?p.giliran:p.lorong}</td>
-                            <td className="px-2 py-1 font-mono text-gray-700">{p.noBib}</td>
+                            {PAKAI_BIB && <td className="px-2 py-1 font-mono text-gray-700">{p.noBib}</td>}
                             <td className="px-2 py-1 font-semibold text-gray-800">{p.namaAtlet}</td>
                             <td className="px-2 py-1 text-gray-500">{sekolahMap[p.kodSekolah] || p.namaSekolah || p.kodSekolah}</td>
                             {acara?.isTerbuka && <td className="px-2 py-1 text-center font-bold text-orange-600">{p.kategoriKod || '—'}</td>}
@@ -678,7 +681,7 @@ function EditLorongModal({ heat, acara, kejohananId, onClose, onSaved, sekolahMa
               />
               <div>
                 <p className="text-xs font-bold text-gray-800">{p.namaAtlet}</p>
-                <p className="text-[9px] font-mono text-gray-400">{p.noBib} — {sekolahMap[p.kodSekolah] || p.namaSekolah || p.kodSekolah}</p>
+                <p className="text-[9px] font-mono text-gray-400">{PAKAI_BIB ? `${p.noBib} — ` : ''}{sekolahMap[p.kodSekolah] || p.namaSekolah || p.kodSekolah}</p>
               </div>
             </div>
           ))}
@@ -1305,7 +1308,7 @@ function JanaFinalModal({ acara, heatList, kejohananId, onClose, onGenerated, se
                         <th className="px-3 py-2 text-left">Sekolah (Pasukan)</th>
                       ) : (
                         <>
-                          <th className="px-3 py-2 text-left">BIB</th>
+                          {PAKAI_BIB && <th className="px-3 py-2 text-left">BIB</th>}
                           <th className="px-3 py-2 text-left">Nama</th>
                           <th className="px-3 py-2 text-left">Sekolah</th>
                         </>
@@ -1325,7 +1328,7 @@ function JanaFinalModal({ acara, heatList, kejohananId, onClose, onGenerated, se
                           </td>
                         ) : (
                           <>
-                            <td className="px-3 py-2.5 font-mono font-bold text-[#003399]">{p.noBib}</td>
+                            {PAKAI_BIB && <td className="px-3 py-2.5 font-mono font-bold text-[#003399]">{p.noBib}</td>}
                             <td className="px-3 py-2.5 font-semibold text-gray-800">{p.namaAtlet}</td>
                             <td className="px-3 py-2.5 text-gray-500 text-[11px]">
                               {sekolahMap[p.kodSekolah] || p.namaSekolah || p.kodSekolah}
@@ -1576,7 +1579,7 @@ function QuickJanaModal({ acara, kejohananId, onClose, onDone, schoolId = '', at
                               <td className="px-3 py-1 text-center font-black text-[#003399] w-8">
                                 {isPadang || isMass ? p.giliran : p.lorong}
                               </td>
-                              <td className="px-2 py-1 font-mono text-gray-400">{p.noBib}</td>
+                              {PAKAI_BIB && <td className="px-2 py-1 font-mono text-gray-400">{p.noBib}</td>}
                               <td className="px-2 py-1 font-semibold text-gray-800">{p.namaAtlet}</td>
                               <td className="px-2 py-1 text-gray-400">{p.kodSekolah}</td>
                             </tr>
@@ -1627,6 +1630,7 @@ export default function StartList() {
   const [namaKej, setNamaKej]            = useState('')
   const [kejDefaultLorong, setKejDefaultLorong] = useState(8)
   const [kejPakaiBib, setKejPakaiBib] = useState(true)   // kej.pakaiBib === false → buang lajur BIB PDF
+  PAKAI_BIB = kejPakaiBib
   const [kejPeringkat, setKejPeringkat]  = useState('')
   const [acaraList, setAcaraList]        = useState([])
   const [selectedAcara, setSelectedAcara]= useState(null)
@@ -2351,16 +2355,17 @@ export default function StartList() {
           curY += 7
 
           // Heat table
-          const head = isPadangAcara
+          let head = isPadangAcara
             ? [['#', 'Nama Atlet', 'Sekolah', 'No. Badan']]
             : [['Lorong', 'Nama Atlet', 'Sekolah', 'No. Badan']]
 
-          const body = pesertaHeat.map(p => [
+          let body = pesertaHeat.map(p => [
             isPadangAcara ? (p.giliran ?? '—') : (p.lorong ?? '—'),
             namaDenganKelas(p.namaAtlet || p.nama || '—', p.noBib),
             namaSekolahMap[p.kodSekolah] || p.kodSekolah || '—',
             p.noBib || '—',
           ])
+          if (!PAKAI_BIB) ({ head, body } = buangLajurBib(head, body))
 
           autoTable(pdf, {
             startY: curY,
@@ -2648,15 +2653,16 @@ export default function StartList() {
         pdf.setTextColor(0, 0, 0)
         curY += 7
 
-        const head = isPadangAcara
+        let head = isPadangAcara
           ? [['#', 'Nama Atlet', 'Sekolah', 'No. Badan']]
           : [['Lorong', 'Nama Atlet', 'Sekolah', 'No. Badan']]
-        const body = pesertaHeat.map(p => [
+        let body = pesertaHeat.map(p => [
           isPadangAcara ? (p.giliran ?? '—') : (p.lorong ?? '—'),
           namaDenganKelas(p.namaAtlet || '—', p.noBib),
           namaSekolahMap[p.kodSekolah] || p.kodSekolah || '—',
           p.noBib || '—',
         ])
+        if (!PAKAI_BIB) ({ head, body } = buangLajurBib(head, body))
         autoTable(pdf, {
           startY: curY, head, body,
           styles: { fontSize: 7.5, cellPadding: 1.5 },
@@ -2855,15 +2861,16 @@ export default function StartList() {
           pdf.setTextColor(0, 0, 0)
           curY += 7
 
-          const head = isMassAcara
+          let head = isMassAcara
             ? [['#', 'Nama Atlet', 'Sekolah', 'No. Badan']]
             : [['Lorong', 'Nama Atlet', 'Sekolah', 'No. Badan']]
-          const body = pesertaHeat.map(p => [
+          let body = pesertaHeat.map(p => [
             isMassAcara ? (p.giliran ?? '—') : (p.lorong ?? '—'),
             namaDenganKelas(p.namaAtlet || '—', p.noBib),
             namaSekolahMap[p.kodSekolah] || p.kodSekolah || '—',
             p.noBib || '—',
           ])
+          if (!PAKAI_BIB) ({ head, body } = buangLajurBib(head, body))
           autoTable(pdf, {
             startY: curY, head, body,
             styles: { fontSize: 7.5, cellPadding: 1.5 },
@@ -2970,26 +2977,28 @@ export default function StartList() {
           pdf.setTextColor(0, 0, 0)
           curY += 7
 
-          const head = [['Giliran', 'Nama Atlet', 'Sekolah', 'No. Badan', 'Cubaan 1', 'Cubaan 2', 'Cubaan 3', 'Terbaik']]
-          const body = pesertaHeat.map(p => [
+          let head = [['Giliran', 'Nama Atlet', 'Sekolah', 'No. Badan', 'Cubaan 1', 'Cubaan 2', 'Cubaan 3', 'Terbaik']]
+          let body = pesertaHeat.map(p => [
             p.giliran ?? '—',
             namaDenganKelas(p.namaAtlet || '—', p.noBib),
             namaSekolahMap[p.kodSekolah] || p.kodSekolah || '—',
             p.noBib || '—',
             '', '', '', '',
           ])
+          let colStyles = {
+            0: { halign: 'center', cellWidth: 18 },
+            3: { halign: 'center', cellWidth: 20 },
+            4: { halign: 'center', cellWidth: 26 },
+            5: { halign: 'center', cellWidth: 26 },
+            6: { halign: 'center', cellWidth: 26 },
+            7: { halign: 'center', cellWidth: 26 },
+          }
+          if (!PAKAI_BIB) ({ head, body, colStyles } = buangLajurBib(head, body, colStyles))
           autoTable(pdf, {
             startY: curY, head, body,
             styles: { fontSize: 7.5, cellPadding: 2, minCellHeight: 10 },
             headStyles: { fillColor: [200, 210, 240], textColor: [0, 30, 100], fontStyle: 'bold', fontSize: 7.5, halign: 'center' },
-            columnStyles: {
-              0: { halign: 'center', cellWidth: 18 },
-              3: { halign: 'center', cellWidth: 20 },
-              4: { halign: 'center', cellWidth: 26 },
-              5: { halign: 'center', cellWidth: 26 },
-              6: { halign: 'center', cellWidth: 26 },
-              7: { halign: 'center', cellWidth: 26 },
-            },
+            columnStyles: colStyles,
             margin: { left: M, right: M },
             tableLineColor: [80, 80, 80], tableLineWidth: 0.4,
           })
@@ -4136,7 +4145,7 @@ export default function StartList() {
                                 </>
                               ) : (
                                 <>
-                                  <th className="px-3 py-2 text-left text-[9px] font-bold text-gray-400 uppercase">BIB</th>
+                                  {PAKAI_BIB && <th className="px-3 py-2 text-left text-[9px] font-bold text-gray-400 uppercase">BIB</th>}
                                   <th className="px-3 py-2 text-left text-[9px] font-bold text-gray-400 uppercase">Nama Atlet</th>
                                   <th className="px-3 py-2 text-left text-[9px] font-bold text-gray-400 uppercase">Sekolah</th>
                                 </>
@@ -4168,7 +4177,7 @@ export default function StartList() {
                                 <td className="px-3 py-2 text-center font-black text-[#003399] text-sm">
                                   {isPadang||isMass ? p.giliran : p.lorong}
                                 </td>
-                                <td className="px-3 py-2 font-mono font-bold text-gray-700">{p.noBib}</td>
+                                {PAKAI_BIB && <td className="px-3 py-2 font-mono font-bold text-gray-700">{p.noBib}</td>}
                                 <td className="px-3 py-2 font-semibold text-gray-800">{p.namaAtlet}</td>
                                 <td className="px-3 py-2 text-gray-500">{namaSekolahMap[p.kodSekolah] || p.namaSekolah || p.kodSekolah}</td>
                                 <td className="px-3 py-2 text-center">

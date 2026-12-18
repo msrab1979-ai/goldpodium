@@ -28,6 +28,9 @@ import { kiraKategori, senaraiKategoriLayak, padanJantina, warnaBadgeKategori } 
 
 // ─── Path helpers ─────────────────────────────────────────────────────────────
 
+// Kejohanan tidak pakai BIB (kej.pakaiBib === false) — BIB disorok; diset oleh komponen utama
+let PAKAI_BIB = true
+
 function getKejContext() {
   try {
     const raw = sessionStorage.getItem('gp_kej_aktif')
@@ -249,7 +252,7 @@ function AtletModal({ mode, initial, schoolId, kejId, tahunKej, kategoriList, ex
           )}
 
           {/* No Bib */}
-          <div>
+          {PAKAI_BIB && <div>
             <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wide mb-1">No. Bib</label>
             <input
               type="text" value={form.noBib}
@@ -257,7 +260,7 @@ function AtletModal({ mode, initial, schoolId, kejId, tahunKej, kategoriList, ex
               placeholder="cth: A001 (kosongkan jika belum ada)"
               className={inputCls}
             />
-          </div>
+          </div>}
 
           {/* Status aktif */}
           <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -459,11 +462,11 @@ function TabAtlet({ schoolId, kejId, tahunKej, kategoriList }) {
         <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
           <div className="hidden sm:grid grid-cols-12 gap-2 px-4 py-2 bg-gray-50 text-[9px] font-bold text-gray-400 uppercase tracking-wider border-b border-gray-100">
             <div className="col-span-1">#</div>
-            <div className="col-span-4">Nama</div>
+            <div className={PAKAI_BIB ? 'col-span-4' : 'col-span-5'}>Nama</div>
             <div className="col-span-2">No IC</div>
             <div className="col-span-1">J</div>
             <div className="col-span-2">Kategori</div>
-            <div className="col-span-1">Bib</div>
+            {PAKAI_BIB && <div className="col-span-1">Bib</div>}
             <div className="col-span-1">Acara</div>
           </div>
           {filtered.map((a, idx) => {
@@ -473,7 +476,7 @@ function TabAtlet({ schoolId, kejId, tahunKej, kategoriList }) {
               <div key={a.id}
                 className="grid grid-cols-12 gap-2 px-4 py-3 items-center border-b border-gray-50 hover:bg-gray-50 transition-colors group">
                 <div className="col-span-1 text-[10px] text-gray-400 font-mono">{idx + 1}</div>
-                <div className="col-span-4 sm:col-span-4 col-span-10">
+                <div className={`col-span-10 ${PAKAI_BIB ? 'sm:col-span-4' : 'sm:col-span-5'}`}>
                   <p className="text-xs font-bold text-gray-900 truncate">{a.nama}</p>
                   <p className="text-[9px] text-gray-400 sm:hidden">{a.noKP || '—'}</p>
                 </div>
@@ -484,7 +487,7 @@ function TabAtlet({ schoolId, kejId, tahunKej, kategoriList }) {
                 <div className="col-span-2 hidden sm:flex items-center">
                   <KatBadge kod={a.kategoriKod} kategoriList={kategoriList} />
                 </div>
-                <div className="col-span-1 hidden sm:block text-[10px] text-gray-500 font-mono">{a.noBib || '—'}</div>
+                {PAKAI_BIB && <div className="col-span-1 hidden sm:block text-[10px] text-gray-500 font-mono">{a.noBib || '—'}</div>}
                 <div className="col-span-1 hidden sm:block">
                   <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
                     jumlahAcara > 0 ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-400'
@@ -710,7 +713,7 @@ function TabDaftarAcara({ schoolId, kejId, tahunKej, kategoriList }) {
                   <div className="flex items-center gap-1.5 mt-0.5">
                     <JantinaBadge j={a.jantina} />
                     <KatBadge kod={a.kategoriKod} kategoriList={kategoriList} />
-                    {a.noBib && <span className="text-[9px] text-gray-400 font-mono">{a.noBib}</span>}
+                    {PAKAI_BIB && a.noBib && <span className="text-[9px] text-gray-400 font-mono">{a.noBib}</span>}
                   </div>
                 </div>
                 <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${
@@ -736,7 +739,7 @@ function TabDaftarAcara({ schoolId, kejId, tahunKej, kategoriList }) {
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <JantinaBadge j={atletDipilih.jantina} />
                   <KatBadge kod={atletDipilih.kategoriKod} kategoriList={kategoriList} />
-                  {atletDipilih.noBib && <span className="text-[9px] text-gray-400 font-mono">{atletDipilih.noBib}</span>}
+                  {PAKAI_BIB && atletDipilih.noBib && <span className="text-[9px] text-gray-400 font-mono">{atletDipilih.noBib}</span>}
                 </div>
               </div>
               <span className="text-[10px] font-bold text-blue-600">
@@ -811,6 +814,8 @@ export default function PendaftaranSetup() {
   const [tab,          setTab]          = useState(0)
   const [kategoriList, setKategoriList] = useState([])
   const [tahunKej,     setTahunKej]     = useState('')
+  const [pakaiBib,     setPakaiBib]     = useState(true)
+  PAKAI_BIB = pakaiBib
 
   // Guard
   if (!schoolId || !kejId) {
@@ -835,6 +840,7 @@ export default function PendaftaranSetup() {
       setKategoriList(katSnap.docs.map(d => ({ id: d.id, ...d.data() })))
       const tarikhMula = kejSnap.data()?.tarikhMula
       if (tarikhMula) setTahunKej(String(new Date(tarikhMula).getFullYear()))
+      setPakaiBib(kejSnap.data()?.pakaiBib !== false)
     }
     load().catch(console.error)
   }, [schoolId, kejId])

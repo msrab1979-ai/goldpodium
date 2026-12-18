@@ -164,10 +164,10 @@ export function katLabel(kod, kategoriList = []) {
 // Setiap heat → 4 muka surat: Juruhebah | Call Room | Teknikal | Fail
 // Salinan box (X) di header kanan. Kolum berbeza mengikut salinan.
 
-// Buang lajur BIB (kej.pakaiBib === false) — header tepat 'No BIB' / 'No. BIB' sahaja;
+// Buang lajur BIB (kej.pakaiBib === false) — header tepat 'No BIB' / 'No. BIB' / 'BIB' / 'No. Badan' / 'Nombor Badan';
 // lajur gabungan (BIB + Pasukan padang teknikal) dibiar. columnStyles dianjak semula.
 export function buangLajurBib(head, body, colStyles = {}) {
-  const idx = (head?.[0] || []).findIndex(h => typeof h === 'string' && /^No\.?\s*BIB$/i.test(h.trim()))
+  const idx = (head?.[0] || []).findIndex(h => typeof h === 'string' && /^(No\.?\s*|Nombor\s+)?(BIB|Badan)$/i.test(h.trim()))
   if (idx < 0) return { head, body, colStyles }
   const buang = row => row.filter((_, i) => i !== idx)
   const gaya = {}

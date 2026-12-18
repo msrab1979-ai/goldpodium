@@ -44,6 +44,7 @@ export default function AnalisaPingat() {
   const [atletMap,     setAtletMap]     = useState({})
   const [selKat,       setSelKat]       = useState('')
   const [namaKej,      setNamaKej]      = useState('')
+  const [pakaiBib,     setPakaiBib]     = useState(true) // kej.pakaiBib === false → BIB disorok
 
   // Tab: kod kategori atau 'atletTerbaik'
   const [activeTab,    setActiveTab]    = useState('')
@@ -72,6 +73,7 @@ export default function AnalisaPingat() {
         const kej   = kejSnap.docs[0]
         const kejId = kej.id
         setNamaKej(kej.data().namaKejohanan || kejId)
+        setPakaiBib(kej.data().pakaiBib !== false)
 
         // 2. Kategori list
         const katSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'kategori'), orderBy('urutan')))
@@ -937,7 +939,7 @@ export default function AnalisaPingat() {
                         </td>
                         <td className="px-3 py-3">
                           <p className="font-semibold text-gray-900">{a.namaAtlet}</p>
-                          <p className="text-[10px] text-gray-400 font-mono mt-0.5">{a.noBib}</p>
+                          {pakaiBib && <p className="text-[10px] text-gray-400 font-mono mt-0.5">{a.noBib}</p>}
                         </td>
                         <td className="px-3 py-3 text-gray-600 max-w-[160px]">
                           <p className="truncate">{a.namaSekolah}</p>

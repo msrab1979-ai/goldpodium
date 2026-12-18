@@ -200,7 +200,7 @@ export default function SijilPenyertaanPP() {
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-semibold text-gray-800 truncate">{atlet.nama}</p>
                       <div className="flex items-center gap-2 mt-0.5">
-                        {atlet.noBib && (
+                        {atlet.noBib && kejohanan?.pakaiBib !== false && (
                           <span className="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded font-mono">{atlet.noBib}</span>
                         )}
                         {atlet.kategoriKod && (

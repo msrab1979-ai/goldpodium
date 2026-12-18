@@ -23,6 +23,7 @@ import {
 import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
+import { buangLajurBib } from '../../utils/startListPdfUtils'
 
 // ─── Helper: Kompres gambar cover supaya muat dalam Firestore (1MB limit) ────
 function kompresGambarCover(dataUrl) {
@@ -1090,10 +1091,10 @@ export default function BukuKejohanan() {
             if (peserta.length === 0) return
 
             // Build table
-            const head = isRelay
+            let head = isRelay
               ? [['Ked', 'Sekolah / Pasukan', 'BIB', isPadang ? 'Jarak' : 'Masa', 'Status']]
               : [['Ked', 'BIB', 'Nama Atlet', 'Sekolah', isPadang ? 'Jarak' : 'Masa', 'Status']]
-            const body = peserta.map(p => {
+            let body = peserta.map(p => {
               const flagged = ['DNS','DNF','DQ'].includes(p.status)
               const status = flagged ? p.status : (isFinal ? (MEDAL_MAP[p.rankDalamHeat] || '') : '')
               const prestasi = flagged ? '—' : fmtPrestasi(p.keputusan, acara.jenisAcara)
@@ -1102,31 +1103,35 @@ export default function BukuKejohanan() {
               if (isRelay) return [ked, namaSkol, p.noBib || '—', prestasi, status]
               return [ked, p.noBib || '—', p.namaAtlet || '—', namaSkol, prestasi, status]
             })
+            let colStyles = isRelay ? {
+              0: { cellWidth: 10, halign: 'center', fontStyle: 'bold' },
+              1: { cellWidth: 'auto' },
+              2: { cellWidth: 20, halign: 'center' },
+              3: { cellWidth: 25, halign: 'right', fontStyle: 'bold', textColor: BLUE },
+              4: { cellWidth: 22, halign: 'center', fontStyle: 'bold' },
+            } : {
+              0: { cellWidth: 10, halign: 'center', fontStyle: 'bold' },
+              1: { cellWidth: 14, halign: 'center' },
+              2: { cellWidth: 'auto' },
+              3: { cellWidth: 30 },
+              4: { cellWidth: 22, halign: 'right', fontStyle: 'bold', textColor: BLUE },
+              5: { cellWidth: 22, halign: 'center', fontStyle: 'bold' },
+            }
+            // Kejohanan tidak pakai BIB → lajur BIB dibuang
+            if (kej?.pakaiBib === false) ({ head, body, colStyles } = buangLajurBib(head, body, colStyles))
+            const bilLajur = head[0].length
 
             if (y > 255) { pdf.addPage(); hdrHalaman('Keputusan', ''); y = 16 }
             autoTable(pdf, {
               startY: y,
               head: [
-                [{ content: heatLabel, colSpan: isRelay ? 5 : 6, styles: { fillColor: isFinal ? [0, 100, 60] : [120, 120, 120], textColor: [255,255,255], fontStyle: 'bold', fontSize: 7.5, halign: 'left' } }],
+                [{ content: heatLabel, colSpan: bilLajur, styles: { fillColor: isFinal ? [0, 100, 60] : [120, 120, 120], textColor: [255,255,255], fontStyle: 'bold', fontSize: 7.5, halign: 'left' } }],
                 head[0],
               ],
               body,
               styles:      { fontSize: 7.5, cellPadding: 1.5 },
               headStyles:  { fillColor: [240, 240, 240], textColor: [0,0,0], fontStyle: 'bold', fontSize: 7 },
-              columnStyles: isRelay ? {
-                0: { cellWidth: 10, halign: 'center', fontStyle: 'bold' },
-                1: { cellWidth: 'auto' },
-                2: { cellWidth: 20, halign: 'center' },
-                3: { cellWidth: 25, halign: 'right', fontStyle: 'bold', textColor: BLUE },
-                4: { cellWidth: 22, halign: 'center', fontStyle: 'bold' },
-              } : {
-                0: { cellWidth: 10, halign: 'center', fontStyle: 'bold' },
-                1: { cellWidth: 14, halign: 'center' },
-                2: { cellWidth: 'auto' },
-                3: { cellWidth: 30 },
-                4: { cellWidth: 22, halign: 'right', fontStyle: 'bold', textColor: BLUE },
-                5: { cellWidth: 22, halign: 'center', fontStyle: 'bold' },
-              },
+              columnStyles: colStyles,
               theme: 'grid',
               tableLineColor: [200, 200, 200],
               tableLineWidth: 0.15,
