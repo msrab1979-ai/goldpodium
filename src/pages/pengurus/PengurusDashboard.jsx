@@ -24,7 +24,8 @@ import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
 import { withPortalView } from '../../hooks/useSchoolId'
 import { validasiPendaftaran } from '../../utils/validasiPendaftaran'
-import { idAtlet, samaIdAtlet, medanIdAtlet } from '../../utils/atletIdUtils'
+import { idAtlet, samaIdAtlet, medanIdAtlet, tarikhDariTahun, paparTarikhLahir } from '../../utils/atletIdUtils'
+import { bacaPakaiNoKP, tempahIdMurid } from '../../utils/tetapanMurid'
 import { kiraKategori, senaraiKategoriLayak, padanJantina, warnaBadgeKategori } from '../../utils/kategoriUtils'
 import { acaraIsKumpulan, hadRelay, sahSaizPasukan, teksSaizPasukan, semakKuotaJantina, teksKuotaJantina } from '../../utils/hadAcaraUtils'
 import { bibSeterusnya, prefixBib } from '../../utils/bibUtils'
@@ -257,10 +258,11 @@ function KategoriBadge({ kat, kategoriList = [] }) {
 
 function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existingBibs,
                       myPendaftaran, kejohananId, tahunKej, kategoriList, onClose, onSaved, pakaiBib = true,
-                      modRumah = false, senaraiAtlet = [] }) {
+                      modRumah = false, senaraiAtlet = [], pakaiNoKP = true }) {
   const isEdit    = mode === 'edit'
-  // Murid sedia ada tanpa No KP (ID murid sahaja) — edit tanpa minta KP, doc ID kekal
-  const tanpaKP   = isEdit && !initial?.noKP
+  // Murid tanpa No KP: edit murid ber-ID (doc ID kekal) ATAU tambah baharu bila tenant
+  // tidak pakai KP (Nama · Jantina · Tahun Lahir, ID dari kaunter) — tetapanMurid.js
+  const tanpaKP   = isEdit ? !initial?.noKP : !pakaiNoKP
   const bibPrefix = (sekolahData?.bibPrefix || '').toUpperCase()
   const bibFormat = Number(sekolahData?.bibFormat) || 3
   const initBibNum = initial?.noBib?.startsWith(bibPrefix)
@@ -270,8 +272,9 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
   const [form, setForm] = useState({
     noKP:        initial?.noKP        || '',
     nama:        initial?.nama        || '',
-    jantina:     initial?.jantina     || 'L',
+    jantina:     initial?.jantina     || (tanpaKP ? '' : 'L'),
     tarikhLahir: initial?.tarikhLahir || '',
+    tahunLahir:  String(initial?.tahunLahir || initial?.tarikhLahir?.slice(0, 4) || ''),
     kelas:       initial?.kelas       || '',
   })
   const [bibNum, setBibNum]     = useState(initBibNum)
@@ -323,7 +326,8 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
     setErr('')
     if (!tanpaKP && !form.noKP.trim()) return setErr('No. Kad Pengenalan wajib diisi.')
     if (!form.nama.trim())   return setErr('Nama atlet wajib diisi.')
-    if (!form.tarikhLahir)   return setErr('Tarikh lahir wajib diisi.')
+    if (tanpaKP && !form.jantina) return setErr('Pilih jantina murid.')
+    if (!form.tarikhLahir)   return setErr(tanpaKP ? 'Pilih tahun lahir murid.' : 'Tarikh lahir wajib diisi.')
     if (modRumah && !kemasKelas(form.kelas)) return setErr('Kelas wajib diisi (cth: 4 Intel).')
     if (!fullNoBib?.trim())  return setErr('Nombor Badan wajib diisi.')
 
@@ -340,7 +344,8 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
       if (!/^\d{12}$/.test(noKP)) return setErr('Format No. K/P tidak sah — 12 digit diperlukan.')
       finalNoKP = `${noKP.slice(0,6)}-${noKP.slice(6,8)}-${noKP.slice(8)}`
     }
-    const docAtlet  = tanpaKP ? idAtlet(initial) : finalNoKP
+    // Tambah tanpa KP: ID ditempah dalam try (kaunter transaction)
+    let docAtlet    = tanpaKP ? (isEdit ? idAtlet(initial) : null) : finalNoKP
     const finalBib  = fullNoBib.trim().toUpperCase()
     const bibDup    = (existingBibs || []).filter(b => b === finalBib)
     const isSameBib = isEdit && initial?.noBib === finalBib
@@ -357,13 +362,17 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
         await batch.commit()
       }
 
+      if (!docAtlet) [docAtlet] = await tempahIdMurid(schoolId, kodSekolah)
+
       if (!isEdit) {
         const ex = await getDoc(doc(db, 'tenants', schoolId, 'atlet', docAtlet))
         if (ex.exists()) { setSaving(false); return setErr(`Atlet ${docAtlet} sudah wujud.`) }
       }
 
       const payload = {
-        ...(finalNoKP ? { noKP: finalNoKP } : {}), nama: form.nama.trim(),
+        ...(finalNoKP ? { noKP: finalNoKP } : {}),
+        ...(tanpaKP ? { atletId: docAtlet, tahunLahir: Number(form.tahunLahir), tarikhLahirAnggaran: true } : {}),
+        nama: form.nama.trim(),
         jantina: form.jantina, tarikhLahir: form.tarikhLahir,
         kelas:           kemasKelas(form.kelas) || null,
         noBib:           finalBib,
@@ -428,7 +437,7 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
                 Anda menukar{' '}
                 <strong>
                   {[form.jantina !== initial?.jantina && 'Jantina',
-                    form.tarikhLahir !== initial?.tarikhLahir && 'Tarikh Lahir'].filter(Boolean).join(' & ')}
+                    form.tarikhLahir !== initial?.tarikhLahir && (tanpaKP ? 'Tahun Lahir' : 'Tarikh Lahir')].filter(Boolean).join(' & ')}
                 </strong>
                 . Perubahan ini akan memadamkan <strong>{acaraCount} pendaftaran acara</strong> bagi atlet ini.
               </p>
@@ -482,8 +491,9 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
               })()}
 
               {tanpaKP ? (
-                <FormField label="ID Murid">
-                  <input value={idAtlet(initial)} disabled className={inputCls + ' font-mono tracking-wider'} />
+                <FormField label="ID Murid" hint={isEdit ? undefined : 'No. KP tidak diperlukan — ID diberi automatik selepas simpan.'}>
+                  <input value={isEdit ? idAtlet(initial) : ''} placeholder={`Automatik (cth: ${String(kodSekolah || 'SKA').toUpperCase()}-0001)`}
+                    disabled className={inputCls + ' font-mono tracking-wider'} />
                 </FormField>
               ) : (
                 <FormField label="No. Kad Pengenalan" required hint="Taip 12 digit — sempang & tarikh lahir auto diisi.">
@@ -533,12 +543,22 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
                     <p className="text-[10px] text-amber-600 mt-1">⚠ Perubahan ini akan padam pendaftaran atlet.</p>
                   )}
                 </FormField>
-                <FormField label="Tarikh Lahir" required
-                  hint={!isEdit && form.tarikhLahir && form.noKP.replace(/-/g,'').length >= 6 ? 'Auto dari No. KP' : undefined}>
-                  <input type="date" value={form.tarikhLahir}
-                    readOnly={!isEdit}
-                    onChange={isEdit ? e => set('tarikhLahir', e.target.value) : undefined}
-                    className={inputCls + (!isEdit ? ' cursor-default' : '')} />
+                <FormField label={tanpaKP ? 'Tahun Lahir' : 'Tarikh Lahir'} required
+                  hint={!tanpaKP && !isEdit && form.tarikhLahir && form.noKP.replace(/-/g,'').length >= 6 ? 'Auto dari No. KP' : undefined}>
+                  {tanpaKP ? (
+                    <select value={form.tahunLahir} className={inputCls}
+                      onChange={e => setForm(f => ({ ...f, tahunLahir: e.target.value, tarikhLahir: tarikhDariTahun(e.target.value) }))}>
+                      <option value="">— Pilih —</option>
+                      {Array.from({ length: 17 }, (_, i) => (Number(tahunKej) || new Date().getFullYear()) - 4 - i).map(t => (
+                        <option key={t} value={t}>{t} (umur {(Number(tahunKej) || new Date().getFullYear()) - t})</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input type="date" value={form.tarikhLahir}
+                      readOnly={!isEdit}
+                      onChange={isEdit ? e => set('tarikhLahir', e.target.value) : undefined}
+                      className={inputCls + (!isEdit ? ' cursor-default' : '')} />
+                  )}
                   {isEdit && form.tarikhLahir !== initial?.tarikhLahir && (
                     <p className="text-[10px] text-amber-600 mt-1">⚠ Perubahan ini akan padam pendaftaran atlet.</p>
                   )}
@@ -943,6 +963,309 @@ function ImportAtletModal({ schoolId, kodSekolah, sekolahData, existingBibs, onC
   )
 }
 
+// ─── Modal: Import Murid TANPA No KP ─────────────────────────────────────────
+// Tenant `pakaiNoKP:false` (tetapanMurid.js). Lajur: id · nama · jantina · tahunLahir · kelas · noBib.
+// Templat mengandungi murid sedia ada BESERTA id → import semula = kemas kini, bukan pendua.
+// id kosong = murid baharu (ID dari kaunter). Jantina/tahun murid sedia ada TIDAK diubah di
+// sini (boleh memadam pendaftaran) — guna butang Edit.
+
+const COL_ALIAS_MURID = {
+  id:      ['id', 'id murid', 'idmurid', 'atletid'],
+  nama:    ['nama', 'name', 'nama penuh', 'full name'],
+  jantina: ['jantina', 'j', 'gender', 'sex'],
+  tahun:   ['tahunlahir', 'tahun lahir', 'tahun', 'thn lahir'],
+  kelas:   ['kelas', 'class'],
+  noBib:   ['nobib', 'no bib', 'no. bib', 'bib', 'nombor bib', 'no badan', 'no. badan'],
+}
+function findColMurid(headers, field) {
+  return headers.find(h => COL_ALIAS_MURID[field].includes(h.toLowerCase().trim().replace(/\s+/g, ' ')))
+}
+function kemasJantina(v) {
+  const s = String(v || '').trim().toUpperCase()
+  if (['L', 'LELAKI', 'M', 'MALE'].includes(s)) return 'L'
+  if (['P', 'PEREMPUAN', 'F', 'FEMALE'].includes(s)) return 'P'
+  return ''
+}
+const kunciNama = (nama, jantina, tahun) => `${String(nama || '').trim().toUpperCase()}|${jantina}|${tahun}`
+
+async function downloadTemplateMurid(senaraiAtlet = [], pakaiBib = true) {
+  const XLSX = await import('xlsx')
+  const wb = XLSX.utils.book_new()
+  const headers = ['id', 'nama', 'jantina', 'tahunLahir', 'kelas', 'noBib']
+  const sedia = senaraiAtlet.map(a => [
+    idAtlet(a), a.nama || '', a.jantina || '', Number(a.tahunLahir || String(a.tarikhLahir || '').slice(0, 4)) || '',
+    a.kelas || '', a.noBib || '',
+  ])
+  const contoh = sedia.length > 0 ? [] : [
+    ['', 'Ahmad bin Ali',    'L', 2014, '6 INTEL',   ''],
+    ['', 'Siti binti Bakar', 'P', 2015, '5 BESTARI', ''],
+  ]
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...sedia, ...contoh])
+  ws['!cols'] = [{ wch: 14 }, { wch: 35 }, { wch: 9 }, { wch: 11 }, { wch: 14 }, { wch: 10 }]
+  XLSX.utils.book_append_sheet(wb, ws, 'MURID')
+  const panduan = [
+    ['PANDUAN TEMPLAT MURID — GOLD PODIUM (tanpa No. KP)'],
+    [''],
+    ['Kolum', 'Wajib', 'Penerangan'],
+    ['id',         'Tidak', 'KOSONGKAN untuk murid baharu — ID diberi automatik. Murid sedia ada: JANGAN ubah id.'],
+    ['nama',       'Ya',    'Nama penuh murid'],
+    ['jantina',    'Ya',    'L atau P (Lelaki / Perempuan)'],
+    ['tahunLahir', 'Ya',    'Tahun lahir 4 digit — contoh: 2014'],
+    ['kelas',      'Pilihan', 'Contoh: 4 INTEL (wajib untuk Sukan Tahunan rumah sukan)'],
+    ['noBib',      pakaiBib ? 'Pilihan' : 'Tidak', 'No. Badan — kosong = nombor automatik'],
+    [''],
+    ['NOTA:', 'Baris pertama ialah HEADER — jangan ubah.', ''],
+    ['', 'Murid sedia ada sudah tersenarai — tambah baris baharu di bawahnya.', ''],
+    ['', 'Jantina / tahun lahir murid sedia ada diubah melalui butang Edit (bukan import).', ''],
+  ]
+  const ws2 = XLSX.utils.aoa_to_sheet(panduan)
+  ws2['!cols'] = [{ wch: 14 }, { wch: 10 }, { wch: 80 }]
+  XLSX.utils.book_append_sheet(wb, ws2, 'PANDUAN')
+  XLSX.writeFile(wb, 'template_murid_gp.xlsx')
+}
+
+function ImportMuridTanpaKPModal({ schoolId, kodSekolah, sekolahData, existingBibs, senaraiAtlet = [], tahunKej, onClose, onSaved, pakaiBib = true }) {
+  const [rows,     setRows]     = useState([])
+  const [saving,   setSaving]   = useState(false)
+  const [fileErr,  setFileErr]  = useState('')
+  const [done,     setDone]     = useState(false)
+  const [saveInfo, setSaveInfo] = useState({ baru: 0, kemas: 0 })
+  const tKej = Number(tahunKej) || new Date().getFullYear()
+
+  function parseFile(file) {
+    setFileErr(''); setRows([]); setDone(false)
+    const reader = new FileReader()
+    reader.onload = async (e) => {
+      try {
+        const XLSX = await import('xlsx')
+        const wb  = XLSX.read(new Uint8Array(e.target.result), { type: 'array' })
+        const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' })
+        if (raw.length === 0) { setFileErr('Fail kosong atau tiada data.'); return }
+        const hdrs = Object.keys(raw[0])
+        const col  = Object.fromEntries(Object.keys(COL_ALIAS_MURID).map(k => [k, findColMurid(hdrs, k)]))
+        if (!col.nama || !col.jantina || !col.tahun) {
+          setFileErr('Kolum wajib tidak dijumpai. Pastikan header ada: nama, jantina, tahunLahir (guna templat).')
+          return
+        }
+
+        const byId    = Object.fromEntries(senaraiAtlet.map(a => [idAtlet(a), a]))
+        const byNama  = Object.fromEntries(senaraiAtlet.map(a =>
+          [kunciNama(a.nama, a.jantina, a.tahunLahir || String(a.tarikhLahir || '').slice(0, 4)), a]))
+        const bibSet  = new Set(existingBibs || [])
+        const bibJana = [...(existingBibs || [])]
+        const pfxJana = prefixBib(sekolahData, kodSekolah)
+        const fmtJana = Number(sekolahData?.bibFormat) || 3
+        const seenId = new Set(), seenNama = new Set(), seenBib = new Set()
+
+        const parsed = raw.map((r, i) => {
+          const errs = []
+          const id      = String((col.id && r[col.id]) || '').trim().toUpperCase()
+          const nama    = String(r[col.nama] || '').trim()
+          const jantina = kemasJantina(r[col.jantina])
+          const tahun   = Number(String(r[col.tahun] || '').trim())
+          const kelas   = col.kelas ? kemasKelas(r[col.kelas]) : ''
+          const sedia   = id ? byId[id] : null
+
+          if (!nama) errs.push('Nama kosong')
+          if (!jantina) errs.push('Jantina mesti L atau P')
+          if (!Number.isInteger(tahun) || tahun < tKej - 25 || tahun > tKej - 3) errs.push('Tahun lahir tidak sah (4 digit, cth 2014)')
+
+          if (id) {
+            if (!sedia) errs.push(`ID "${id}" tiada dalam senarai murid sekolah ini`)
+            else if (seenId.has(id)) errs.push('ID berganda dalam fail')
+            else if (jantina && tahun && (sedia.jantina !== jantina
+              || String(sedia.tahunLahir || String(sedia.tarikhLahir || '').slice(0, 4)) !== String(tahun)))
+              errs.push('Jantina/tahun berbeza dari rekod — ubah melalui butang Edit')
+            seenId.add(id)
+          } else if (nama && jantina && tahun) {
+            const k = kunciNama(nama, jantina, tahun)
+            if (byNama[k]) errs.push(`Sudah wujud (${idAtlet(byNama[k])}) — isi lajur id untuk kemas kini`)
+            else if (seenNama.has(k)) errs.push('Nama + jantina + tahun berganda dalam fail')
+            seenNama.add(k)
+          }
+
+          // BIB: murid sedia ada boleh kekal BIB sendiri; kosong = kekal (sedia) / automatik (baharu)
+          let noBib = String((col.noBib && r[col.noBib]) || '').trim().toUpperCase()
+          if (!noBib && sedia) noBib = sedia.noBib || ''
+          if (!noBib && !sedia) { noBib = bibSeterusnya(bibJana, pfxJana, fmtJana, sekolahData?.bibMula || 1); bibJana.push(noBib) }
+          const bibMilikSendiri = sedia && noBib === sedia.noBib
+          if (noBib && !bibMilikSendiri) {
+            if (bibSet.has(noBib)) errs.push(`No. BIB "${noBib}" sudah digunakan`)
+            else if (seenBib.has(noBib)) errs.push(`No. BIB "${noBib}" berganda dalam fail`)
+          }
+          if (noBib) seenBib.add(noBib)
+
+          return { row: i + 2, id, sedia: !!sedia, nama, jantina, tahun, kelas, noBib, errs }
+        })
+        setRows(parsed)
+      } catch (ex) {
+        setFileErr(`Gagal baca fail: ${ex.message}`)
+      }
+    }
+    reader.readAsArrayBuffer(file)
+  }
+
+  async function handleSave() {
+    const valid = rows.filter(r => r.errs.length === 0)
+    if (valid.length === 0) return
+    setSaving(true)
+    try {
+      const baru  = valid.filter(r => !r.sedia)
+      const kemas = valid.filter(r => r.sedia)
+      const ids   = baru.length > 0 ? await tempahIdMurid(schoolId, kodSekolah, baru.length) : []
+      const sekolah = {
+        kodSekolah: kodSekolah || '', kategoriSekolah: sekolahData?.kategori || '',
+        negeri: sekolahData?.negeri || '', daerah: sekolahData?.daerah || '',
+      }
+      const ops = [
+        ...baru.map((r, i) => ({ jenis: 'set', ref: doc(db, 'tenants', schoolId, 'atlet', ids[i]), data: {
+          atletId: ids[i], nama: r.nama, jantina: r.jantina,
+          tahunLahir: r.tahun, tarikhLahir: tarikhDariTahun(r.tahun), tarikhLahirAnggaran: true,
+          ...(r.kelas ? { kelas: r.kelas } : {}), noBib: r.noBib, ...sekolah,
+          warganegara: 'MY', isAktif: true, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+        } })),
+        ...kemas.map(r => ({ jenis: 'update', ref: doc(db, 'tenants', schoolId, 'atlet', r.id), data: {
+          nama: r.nama, ...(r.kelas ? { kelas: r.kelas } : {}), ...(r.noBib ? { noBib: r.noBib } : {}),
+          isAktif: true, updatedAt: serverTimestamp(),
+        } })),
+      ]
+      for (let i = 0; i < ops.length; i += 450) {
+        const batch = writeBatch(db)
+        ops.slice(i, i + 450).forEach(o => o.jenis === 'set' ? batch.set(o.ref, o.data) : batch.update(o.ref, o.data))
+        await batch.commit()
+      }
+      setSaveInfo({ baru: baru.length, kemas: kemas.length })
+      setDone(true)
+      setTimeout(() => { onSaved(); onClose() }, 2000)
+    } catch (e) {
+      setFileErr(`Gagal simpan: ${e.message}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const validCount   = rows.filter(r => r.errs.length === 0).length
+  const invalidCount = rows.length - validCount
+  const th = 'px-3 py-2.5 text-left text-[9px] font-bold text-gray-400 uppercase tracking-wide'
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col">
+        <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
+          <div>
+            <h2 className="text-sm font-bold text-gray-800">Import Murid dari Excel / CSV</h2>
+            <p className="text-[10px] text-gray-400 mt-0.5">Tanpa No. KP — Nama, Jantina & Tahun Lahir. ID murid diberi automatik.</p>
+          </div>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-700 text-2xl leading-none">×</button>
+        </div>
+
+        <div className="overflow-y-auto flex-1 px-5 py-4 space-y-4">
+          <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold text-blue-800">Langkah 1 — Muat turun templat</p>
+              <p className="text-[10px] text-blue-600 mt-1">
+                Kolum wajib: <strong>nama</strong>, <strong>jantina</strong> (L/P), <strong>tahunLahir</strong>.<br/>
+                {senaraiAtlet.length > 0
+                  ? <>Templat sudah mengandungi <strong>{senaraiAtlet.length} murid sedia ada</strong> — tambah murid baharu di bawah (lajur id kosong).</>
+                  : <>Lajur <strong>id</strong> dibiarkan kosong — sistem beri ID automatik.</>}
+              </p>
+            </div>
+            <button onClick={() => downloadTemplateMurid(senaraiAtlet, pakaiBib)}
+              className="shrink-0 px-3 py-2 text-xs font-bold bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+              Muat Turun Templat
+            </button>
+          </div>
+
+          <div>
+            <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wide mb-2">Langkah 2 — Muat naik fail</p>
+            <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed border-gray-300 rounded-xl cursor-pointer bg-gray-50 hover:bg-gray-100 transition-colors">
+              <span className="text-xs text-gray-500">Klik atau seret fail <strong>.xlsx</strong> / <strong>.csv</strong> ke sini</span>
+              <input type="file" accept=".xlsx,.xls,.csv" className="hidden"
+                onChange={e => e.target.files?.[0] && parseFile(e.target.files[0])} />
+            </label>
+            {fileErr && (
+              <div className="mt-2 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                <p className="text-xs text-red-700 font-semibold">{fileErr}</p>
+              </div>
+            )}
+          </div>
+
+          {rows.length > 0 && (
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wide">Langkah 3 — Semak sebelum simpan</p>
+                <div className="flex gap-2">
+                  {validCount > 0 && <span className="text-[10px] font-bold px-2.5 py-1 bg-green-100 text-green-700 rounded-full">{validCount} sah</span>}
+                  {invalidCount > 0 && <span className="text-[10px] font-bold px-2.5 py-1 bg-red-100 text-red-700 rounded-full">{invalidCount} ada ralat</span>}
+                </div>
+              </div>
+              <div className="border border-gray-200 rounded-xl overflow-hidden">
+                <div className="overflow-x-auto max-h-72">
+                  <table className="w-full text-xs min-w-[600px]">
+                    <thead className="sticky top-0 bg-gray-50 z-10 border-b border-gray-200">
+                      <tr>
+                        <th className={th + ' w-8'}>Baris</th>
+                        <th className={th}>ID</th>
+                        <th className={th}>Nama</th>
+                        <th className={th + ' text-center'}>J</th>
+                        <th className={th}>Tahun</th>
+                        {PAKAI_BIB && <th className={th}>No. BIB</th>}
+                        <th className={th}>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((r, i) => {
+                        const isOk = r.errs.length === 0
+                        return (
+                          <tr key={i} className={`border-b border-gray-50 ${!isOk ? 'bg-red-50' : 'hover:bg-gray-50/50'}`}>
+                            <td className="px-3 py-2 text-[9px] font-mono text-gray-400">{r.row}</td>
+                            <td className="px-3 py-2 font-mono text-[10px] text-gray-600">{r.id || <span className="text-green-700 font-sans font-semibold">Baharu</span>}</td>
+                            <td className="px-3 py-2 font-semibold text-gray-800 max-w-[180px] truncate">{r.nama || <span className="text-red-400 italic text-[9px]">(kosong)</span>}</td>
+                            <td className="px-3 py-2 text-center text-[10px] font-bold">{r.jantina || <span className="text-red-400">—</span>}</td>
+                            <td className="px-3 py-2 font-mono text-[10px] text-gray-600">{r.tahun || '—'}</td>
+                            {PAKAI_BIB && <td className="px-3 py-2 font-mono text-[10px] text-[#003399]">{r.noBib || '—'}</td>}
+                            <td className="px-3 py-2">
+                              {isOk
+                                ? <span className="text-[9px] font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded-full border border-green-200">{r.sedia ? 'Kemas kini' : 'Sah'}</span>
+                                : <div className="space-y-0.5">{r.errs.map((e, j) => <p key={j} className="text-[9px] text-red-600 font-semibold">{e}</p>)}</div>}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              {invalidCount > 0 && (
+                <p className="mt-2 text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  <strong>{invalidCount} baris ada ralat</strong> dan akan dilangkau. Hanya <strong>{validCount} baris sah</strong> disimpan.
+                </p>
+              )}
+            </div>
+          )}
+
+          {done && (
+            <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-3">
+              <p className="text-xs font-bold text-green-800">Import berjaya!</p>
+              <p className="text-[10px] text-green-700 mt-0.5">
+                {saveInfo.baru} murid baharu{saveInfo.kemas > 0 ? `, ${saveInfo.kemas} dikemas kini` : ''}.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 py-3 border-t border-gray-100 flex justify-end gap-2 shrink-0">
+          <button onClick={onClose} className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg">Batal</button>
+          <button onClick={handleSave} disabled={saving || validCount === 0 || done}
+            className="px-5 py-2 text-xs font-bold bg-[#003399] text-white rounded-lg hover:bg-[#002288] disabled:opacity-50">
+            {saving ? 'Menyimpan…' : `Simpan ${validCount} Murid`}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ─── Modal: Daftar Atlet ke Acara ─────────────────────────────────────────────
 
 const PASUKAN_LABELS = ['A','B','C','D','E','F']
@@ -1241,7 +1564,7 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
                       </div>
                       <div className="min-w-0 text-left">
                         <p className="text-xs font-bold text-gray-800 truncate">{a.nama || <span className="text-gray-400 italic">Tiada nama</span>}</p>
-                        <p className="text-[9px] text-gray-400 font-mono">{a.kelas ? <span className="font-sans font-semibold text-gray-600">{a.kelas} · </span> : null}{a.noKP}</p>
+                        <p className="text-[9px] text-gray-400 font-mono">{a.kelas ? <span className="font-sans font-semibold text-gray-600">{a.kelas} · </span> : null}{a.noKP || a.atletId}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
@@ -1390,7 +1713,7 @@ function TukarKategoriModal({ atlet, schoolId, kejohananId, tahunKej, kategoriLi
         <div className="px-5 py-4 space-y-4">
           <div className="bg-gray-50 rounded-xl px-4 py-3">
             <p className="text-xs font-bold text-gray-800">{atlet.nama}</p>
-            <p className="text-[10px] font-mono text-gray-400">{atlet.noKP}</p>
+            <p className="text-[10px] font-mono text-gray-400">{atlet.noKP || atlet.atletId}</p>
             <div className="flex items-center gap-2 mt-2">
               <span className="text-[10px] text-gray-500">Kategori asal:</span>
               <KategoriBadge kat={katAsal} kategoriList={kategoriList} />
@@ -1821,7 +2144,7 @@ function PilihAcaraAtletModal({ atlet, schoolId, kejohanan, tahunKej, kategoriLi
 // ─── Tab 1: Urus Atlet ────────────────────────────────────────────────────────
 
 function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, kejohananId, myPendaftaran, onRefreshPend, onRefreshAtlet, pakaiBib = true,
-                   kejohanan = null, acaraList = [], isDikunci = false, modRumah = false }) {
+                   kejohanan = null, acaraList = [], isDikunci = false, modRumah = false, pakaiNoKP = true }) {
   const [atletList,      setAtletList]      = useState([])
   const [loading,        setLoading]        = useState(false)
   const [filterJ,        setFilterJ]        = useState('semua')
@@ -1900,7 +2223,7 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
     if (filterJ !== 'semua' && a.jantina !== filterJ) return false
     if (search) {
       const q = search.toLowerCase()
-      return a.nama?.toLowerCase().includes(q) || a.noKP?.includes(q) || a.noBib?.toLowerCase().includes(q) || a.kelas?.toLowerCase().includes(q)
+      return a.nama?.toLowerCase().includes(q) || a.noKP?.includes(q) || a.atletId?.toLowerCase().includes(q) || a.noBib?.toLowerCase().includes(q) || a.kelas?.toLowerCase().includes(q)
     }
     return true
   })
@@ -1995,10 +2318,10 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
                       <td className="px-3 py-2.5">
                         <p className="font-bold text-gray-800">{a.nama}</p>
                         {a.kelas && <p className="text-[11px] font-semibold text-gray-600">{a.kelas}</p>}
-                        <p className="text-[9px] font-mono text-gray-400">{a.noKP}</p>
+                        <p className="text-[9px] font-mono text-gray-400">{a.noKP || a.atletId}</p>
                       </td>
                       <td className="px-3 py-2.5 text-center"><JantinaBadge j={a.jantina} /></td>
-                      <td className="px-3 py-2.5 text-gray-600">{a.tarikhLahir}</td>
+                      <td className="px-3 py-2.5 text-gray-600">{paparTarikhLahir(a)}</td>
                       <td className="px-3 py-2.5 text-center">
                         <div className="flex items-center justify-center gap-1 flex-wrap">
                           {katVal ? <KategoriBadge kat={katVal} kategoriList={kategoriList} /> : <span className="text-[9px] text-gray-300">—</span>}
@@ -2068,7 +2391,7 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
           kejohananId={kejohananId}
           tahunKej={tahunKej}
           kategoriList={kategoriList}
-          modRumah={modRumah} senaraiAtlet={atletList}
+          modRumah={modRumah} senaraiAtlet={atletList} pakaiNoKP={pakaiNoKP}
           onClose={() => setModal(null)}
           onSaved={() => { fetchAtlet(); onRefreshPend(); showToast('Atlet berjaya didaftarkan.') }} />
       )}
@@ -2080,11 +2403,19 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
           kejohananId={kejohananId}
           tahunKej={tahunKej}
           kategoriList={kategoriList}
-          modRumah={modRumah} senaraiAtlet={atletList}
+          modRumah={modRumah} senaraiAtlet={atletList} pakaiNoKP={pakaiNoKP}
           onClose={() => setModal(null)}
           onSaved={() => { fetchAtlet(); onRefreshPend(); showToast('Maklumat atlet dikemas kini.') }} />
       )}
-      {showImport && (
+      {showImport && !pakaiNoKP && (
+        <ImportMuridTanpaKPModal
+          schoolId={schoolId} kodSekolah={kodSekolah}
+          sekolahData={sekolahData} pakaiBib={pakaiBib} tahunKej={tahunKej}
+          existingBibs={atletList.map(a => a.noBib).filter(Boolean)} senaraiAtlet={atletList}
+          onClose={() => setShowImport(false)}
+          onSaved={() => { fetchAtlet(); onRefreshAtlet?.(); showToast('Import murid berjaya.') }} />
+      )}
+      {showImport && pakaiNoKP && (
         <ImportAtletModal
           schoolId={schoolId} kodSekolah={kodSekolah}
           sekolahData={sekolahData} pakaiBib={pakaiBib}
@@ -3056,6 +3387,10 @@ export default function PengurusDashboard() {
   useEffect(() => {
     if (schoolId) bacaModTenant(schoolId).then(m => setModRumah(m === MOD_RUMAH))
   }, [schoolId])
+  const [pakaiNoKP,       setPakaiNoKP]       = useState(true)
+  useEffect(() => {
+    if (schoolId) bacaPakaiNoKP(schoolId).then(setPakaiNoKP)
+  }, [schoolId])
   const [atletSekolah,    setAtletSekolah]    = useState([])
   const [sekolahData,     setSekolahData]     = useState(null)
   const [loading,         setLoading]         = useState(false)
@@ -3413,7 +3748,7 @@ export default function PengurusDashboard() {
                       {PAKAI_BIB && <span className="text-[9px] font-black font-mono text-[#003399] bg-blue-50 px-1.5 py-0.5 rounded shrink-0">{a.noBib || '—'}</span>}
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-gray-800 truncate">{a.nama}</p>
-                        <p className="text-[9px] font-mono text-gray-400">{a.noKP}</p>
+                        <p className="text-[9px] font-mono text-gray-400">{a.noKP || a.atletId}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -3494,9 +3829,9 @@ export default function PengurusDashboard() {
           const noBib    = a.noBib || pRec?.noBib || '—'
           const kat      = pRec?.kategoriOverride || pRec?.kategoriKod || kiraKategori(a.tarikhLahir, a.jantina, tahunKej, kategoriList) || '—'
           const acNama   = acaraIds.map(id => acaraMap[id]?.namaAcara || id).join(', ') || '—'
-          rows.push([bil++, noBib, a.nama, a.noKP || '—', a.jantina, kat, acNama])
+          rows.push([bil++, noBib, a.nama, a.noKP || a.atletId || '—', a.jantina, kat, acNama])
         })
-      let senaraiHead = [['#', 'Nombor Badan', 'Nama Penuh', 'No. KP', 'J', 'Kat', 'Acara Didaftarkan']]
+      let senaraiHead = [['#', 'Nombor Badan', 'Nama Penuh', pakaiNoKP ? 'No. KP' : 'ID Murid', 'J', 'Kat', 'Acara Didaftarkan']]
       let senaraiBody = rows
       let senaraiGaya = { 0: { halign: 'center', cellWidth: 8 }, 1: { cellWidth: 22, fontStyle: 'bold' }, 3: { cellWidth: 28, font: 'courier' }, 4: { halign: 'center', cellWidth: 8 }, 5: { halign: 'center', cellWidth: 10 } }
       if (!PAKAI_BIB) ({ head: senaraiHead, body: senaraiBody, colStyles: senaraiGaya } = buangLajurBib(senaraiHead, senaraiBody, senaraiGaya))
@@ -3956,6 +4291,7 @@ export default function PengurusDashboard() {
           acaraList={acaraList}
           isDikunci={isDikunci}
           modRumah={modRumah}
+          pakaiNoKP={pakaiNoKP}
           myPendaftaran={myPendaftaran}
           onRefreshPend={refreshPend}
           onRefreshAtlet={refreshAtlet}

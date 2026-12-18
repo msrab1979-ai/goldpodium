@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom'
 import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore'
 import { db } from '../../firebase/config'
 import { useAuth } from '../../context/AuthContext'
+import { bacaPakaiNoKP, simpanPakaiNoKP } from '../../utils/tetapanMurid'
 
 // ─── Defaults ─────────────────────────────────────────────────────────────────
 
@@ -248,6 +249,53 @@ function HeaderLogoUploader({ label, value, teks, onChangeLogo, onChangeTeks }) 
 }
 
 // ─── Preview ──────────────────────────────────────────────────────────────────
+
+// Pendaftaran murid: wajib No KP atau tanpa KP (ID automatik). Auto-simpan — tiada butang Simpan.
+function PendaftaranMuridSetting({ schoolId }) {
+  const [pakaiNoKP, setPakaiNoKP] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr]   = useState('')
+
+  useEffect(() => {
+    if (schoolId) bacaPakaiNoKP(schoolId).then(setPakaiNoKP)
+  }, [schoolId])
+
+  async function togol() {
+    const baru = !pakaiNoKP
+    setBusy(true); setErr('')
+    try { await simpanPakaiNoKP(schoolId, baru); setPakaiNoKP(baru) }
+    catch (e) { setErr('Gagal simpan: ' + e.message) }
+    finally { setBusy(false) }
+  }
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-5">
+      <SectionTitle title="Pendaftaran Murid" desc="Maklumat yang Pengurus Pasukan isi semasa tambah murid" />
+      {pakaiNoKP === null ? (
+        <p className="text-xs text-gray-400">Memuatkan…</p>
+      ) : (
+        <div className="space-y-3">
+          <label className={`flex items-center gap-3 ${busy ? 'opacity-50' : 'cursor-pointer'}`}
+            onClick={() => !busy && togol()}>
+            <div className={`relative w-10 h-5 rounded-full transition-colors ${pakaiNoKP ? 'bg-[#003399]' : 'bg-gray-200'}`}>
+              <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${pakaiNoKP ? 'translate-x-5' : 'translate-x-0.5'}`} />
+            </div>
+            <span className="text-sm text-gray-600">
+              {pakaiNoKP ? 'Wajib No. Kad Pengenalan' : 'Tanpa No. KP — Nama, Jantina & Tahun Lahir sahaja'}
+            </span>
+          </label>
+          <p className="text-[11px] text-gray-500 leading-relaxed">
+            {pakaiNoKP
+              ? 'Jantina & tarikh lahir dikesan dari No. KP. Disyorkan jika kejohanan perlu bukti umur rasmi.'
+              : 'Lebih selamat (PDPA) — No. KP tidak dikutip. Sistem beri ID murid automatik (cth: SKA-0001). Kategori umur dikira dari tahun lahir.'}
+            {' '}Murid yang sudah didaftar kekal sah bila tetapan ini ditukar.
+          </p>
+          {err && <p className="text-xs text-red-600">{err}</p>}
+        </div>
+      )}
+    </div>
+  )
+}
 
 function HomePreview({ cfg }) {
   return (
@@ -690,6 +738,8 @@ export default function TetapanHome() {
               ))}
             </div>
           </div>
+
+          <PendaftaranMuridSetting schoolId={schoolId} />
 
           {/* 6. Pengumuman */}
           <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-5">

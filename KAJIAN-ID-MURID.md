@@ -1,6 +1,6 @@
 # KAJIAN — Sistem ID Murid Tanpa No KP (PDPA)
 
-Tarikh: 2026-12-18 · Status: **F0 + F2 SIAP (deployed)** · F1, F3–F5 menunggu keputusan user
+Tarikh: 2026-12-18 · Status: **F0 + F2 + F3 SIAP (deployed)** · F1 (rules), F4 (BIB), F5 (pilot) belum
 Skop: dari PP daftar murid → acara → start list → keputusan → pingat → sijil → olahragawan → rekod → majlis tamat.
 
 ---
@@ -299,3 +299,28 @@ modal Login Staff di landing tenant.
   kesan konflik untuk kedua-dua jenis ✅ · murid ber-KP modal + tab ✅ · Jana Heat dari pendaftaran PP ✅
   · pautan pencatat ✅. DB: pendaftaran tanpa KP tiada medan noKP.
 - Ujian: `test-atlet-id.mjs` 21/21 + regresi 285 + rules 65 lulus. Lint: tiada isu baharu.
+
+---
+
+## 11. Log F3 (2026-12-19) — borang & import tanpa No KP
+Keputusan user (2026-12-18): format `{kodSekolah}-{NNNN}` ✓ · tenant lama kekal KP ✓ ·
+tahun lahir sahaja (abaikan 1 Jan) ✓ · tenant baharu tanpa KP secara lalai ✓.
+- `utils/tetapanMurid.js`: `bacaPakaiNoKP` (doc `tetapan/pendaftaran` TIADA = true), `simpanPakaiNoKP`,
+  `tempahIdMurid(schoolId, kod, n)` — kaunter `pendaftaran_counter/atlet_{kod}` dalam transaction,
+  langkau ID wujud. Rules sedia ada mencukupi (tiada perubahan rules).
+- `atletIdUtils`: `formatIdMurid`, `tarikhDariTahun` (→ `YYYY-07-01`), `paparTarikhLahir`.
+- `auth.createAdminAccount`: tenant baharu tulis `pakaiNoKP:false`.
+- Admin Tetapan → "Pendaftaran Murid" suis auto-simpan.
+- PP AtletModal: mod tanpa KP = Nama · Jantina (wajib pilih) · Tahun Lahir (senarai) · ID automatik.
+  Doc atlet: `atletId`, `tahunLahir`, `tarikhLahirAnggaran:true`, TIADA noKP.
+- `ImportMuridTanpaKPModal` (berasingan — import KP tidak disentuh): templat berisi murid sedia ada +
+  id; id = kemas kini, kosong = baharu; pendua nama+jantina+tahun ditolak; jantina/tahun murid sedia
+  ada TIDAK diubah via import (guna Edit — boleh padam pendaftaran).
+- Paparan: tahun sahaja untuk murid tanpa KP, ID di bawah nama, PDF lajur "ID Murid", carian ID.
+- HealthCheck C4 terima atletId. Panduan PP dikemas kini.
+- **Ujian:** test-atlet-id 33/33 (termasuk 11,781 kes: kategori tahun-sahaja == tarikh sebenar,
+  kecuali 1 Jan) · kaunter 8/8 (20 serentak unik, blok+tunggal, langkau wujud) · E2E browser: tambah
+  tanpa KP (validasi jantina/tahun, SKA-0004 langkau 0001–0003), daftar acara, import 6 kes, edit tahun
+  (amaran + padam pendaftaran), suis admin → borang KP kembali, tambah ber-KP tidak berubah ·
+  regresi 285 + rules 65 lulus. Tidak diuji browser: cipta tenant baharu (SuperadminPanel).
+- Nota dev: tulisan pertama selepas login dalam emulator kadang lambat ~10s (bukan bug live).

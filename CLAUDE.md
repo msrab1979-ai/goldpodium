@@ -1584,8 +1584,14 @@ Kajian penuh: `KAJIAN-ID-MURID.md` (deep/blind check, smoke, pilot, fasa F0–F5
   Murid tanpa KP (medan `atletId` sahaja) kini lulus PP → heat → majlis (E2E browser). Import Excel masih KP.
 - Pautan "Log masuk sebagai Pencatat" (Login.jsx) → `/{slug}` + `state.bukaPencatat` (SchoolLanding
   buka borang). Route `/login/pencatat` SENGAJA dibuang (737b126) — jangan hidupkan semula.
-- **Belum:** F1 tutup baca awam `atlet`/`pendaftaran` (rules — perlu helper baca sesi PP/pencatat),
-  B4/B5 BIB unik seluruh tenant + atomik, F3 borang tanpa KP (+ counter ID + import Excel), F4–F5.
+- **F3 SIAP:** `tetapan/pendaftaran.pakaiNoKP` (doc TIADA = tenant lama = wajib KP; tenant baharu
+  `false` dari `createAdminAccount`; suis Admin → Tetapan → Pendaftaran Murid). Tanpa KP: Nama · Jantina ·
+  Tahun Lahir, ID `{kodSekolah}-{NNNN}` dari `tetapanMurid.tempahIdMurid` (kaunter
+  `pendaftaran_counter/atlet_{kod}`, transaction). `tarikhLahir` = `YYYY-07-01` + `tarikhLahirAnggaran`
+  (kategori/gate umur TIDAK diubah). Import tanpa KP = `ImportMuridTanpaKPModal` berasingan (templat
+  berisi id murid sedia ada). JANGAN tulis `noKP` untuk murid tanpa KP.
+- **Belum:** F1 tutup baca awam `atlet`/`pendaftaran` (rules — perlu helper baca sesi PP/pencatat;
+  deploy semasa user ada), B4/B5 BIB unik seluruh tenant + atomik, F5 pilot.
 - Ujian browser tempatan: `VITE_USE_EMULATOR=1 npm run dev` + `firebase emulators:start
   --only firestore,auth` (Java: `/opt/homebrew/opt/openjdk/bin`). Tab baharu Chrome TIDAK
   berkongsi login (sesi per-tab) — guna emulator + akaun ujian.

@@ -541,6 +541,13 @@ export async function createAdminAccount({ namaSekolah, emelAdmin, namaAdmin, da
     createdAt: serverTimestamp(),
   })
 
+  // Tenant baru daftar murid TANPA No KP (PDPA) — Nama · Jantina · Tahun Lahir, ID automatik.
+  // Tenant lama (doc TIADA) kekal wajib No KP — lihat utils/tetapanMurid.js.
+  await setDoc(doc(db, 'tenants', schoolId, 'tetapan', 'pendaftaran'), {
+    pakaiNoKP: false,
+    createdAt: serverTimestamp(),
+  })
+
   return {
     uid,
     schoolId,

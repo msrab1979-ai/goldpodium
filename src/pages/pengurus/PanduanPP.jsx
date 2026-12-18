@@ -53,7 +53,7 @@ const LANGKAH = {
       tajuk: 'Daftar Atlet',
       penerangan: 'Masukkan semua atlet sekolah anda — termasuk pemain simpanan.',
       lokasi: 'Dashboard → tab Atlet Saya',
-      cara: ['Klik "+ Tambah Atlet"', 'Isi No. Kad Pengenalan — tarikh lahir & jantina terisi sendiri', 'Setiap atlet mesti ada No. Badan (BIB) yang unik'],
+      cara: ['Klik "+ Tambah Atlet"', 'Isi No. Kad Pengenalan (tarikh lahir & jantina terisi sendiri) — ATAU, jika kejohanan tidak guna No. KP, pilih Jantina & Tahun Lahir; ID murid diberi automatik', 'Setiap atlet mesti ada No. Badan (BIB) yang unik'],
       nota: 'Kategori umur (contoh: L12, P12) dikira secara automatik.',
       visual: 'senarai',
       tabDest: 'atlet',

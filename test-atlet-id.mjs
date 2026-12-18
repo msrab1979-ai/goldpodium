@@ -1,6 +1,7 @@
 // test-atlet-id.mjs — helper ID murid (src/utils/atletIdUtils.js), F2 KAJIAN-ID-MURID.md
 // Jalan: node test-atlet-id.mjs
-import { idAtlet, samaIdAtlet, medanCariAtlet, medanIdAtlet } from './src/utils/atletIdUtils.js'
+import { idAtlet, samaIdAtlet, medanCariAtlet, medanIdAtlet, formatIdMurid, tarikhDariTahun, paparTarikhLahir } from './src/utils/atletIdUtils.js'
+import { layakUmurMSSM, senaraiKategoriLayak } from './src/utils/kategoriUtils.js'
 
 let lulus = 0, gagal = 0
 function sah(nama, dapat, jangka) {
@@ -44,6 +45,41 @@ sah('kunci validasi tanpa KP (noKP undefined)', medanCariAtlet({ noKP: undefined
 sah('tulis ber-KP: atletId + noKP', medanIdAtlet(lamaAtlet), { atletId: '140101-11-0001', noKP: '140101-11-0001' })
 sah('tulis tanpa KP: TIADA medan noKP', medanIdAtlet(baruAtlet), { atletId: 'SKA-0001' })
 sah('tulis tanpa KP: kunci noKP langsung tiada', 'noKP' in medanIdAtlet(baruAtlet), false)
+
+// ─── F3: murid tanpa KP ──────────────────────────────────────────────────────
+sah('formatIdMurid TBB2024 7', formatIdMurid('TBB2024', 7), 'TBB2024-0007')
+sah('formatIdMurid huruf kecil → besar', formatIdMurid(' biru ', 12), 'BIRU-0012')
+sah('formatIdMurid > 9999 tidak rosak', formatIdMurid('SKA', 12345), 'SKA-12345')
+sah('tarikhDariTahun 2014', tarikhDariTahun(2014), '2014-07-01')
+sah('tarikhDariTahun string', tarikhDariTahun('2015'), '2015-07-01')
+sah('tarikhDariTahun kosong', tarikhDariTahun(''), '')
+sah('papar tarikh: murid KP', paparTarikhLahir({ tarikhLahir: '2014-03-05' }), '2014-03-05')
+sah('papar tarikh: murid tanpa KP → tahun', paparTarikhLahir({ tarikhLahir: '2014-07-01', tarikhLahirAnggaran: true, tahunLahir: 2014 }), '2014')
+sah('papar tarikh: tiada', paparTarikhLahir({}), '')
+
+// Kategori: tahun sahaja (tarikh anggaran) == SETIAP tarikh sebenar dalam tahun itu (kecuali 1 Jan)
+const tarikhUji = ['01-02', '01-15', '03-31', '06-30', '07-01', '09-09', '12-31']
+let beza = 0, kesTepi = 0, jumlah = 0
+for (const tKej of [2025, 2026, 2027]) {
+  for (let tahun = tKej - 20; tahun <= tKej - 4; tahun++) {
+    for (const umurHad of [7, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19]) {
+      for (const umurMin of [null, umurHad - 2, umurHad - 1]) {
+        const anggaran = layakUmurMSSM(tarikhDariTahun(tahun), umurHad, umurMin, tKej)
+        for (const md of tarikhUji) {
+          jumlah++
+          if (layakUmurMSSM(`${tahun}-${md}`, umurHad, umurMin, tKej) !== anggaran) beza++
+        }
+        if (layakUmurMSSM(`${tahun}-01-01`, umurHad, umurMin, tKej) !== anggaran) kesTepi++
+      }
+    }
+  }
+}
+sah(`kategori umur tahun-sahaja == tarikh sebenar (${jumlah} kes, 2 Jan–31 Dis)`, beza, 0)
+console.log(`   ℹ kes tepi lahir 1 Januari berbeza: ${kesTepi} gabungan (dijangka — guna Tukar Kategori)`)
+
+const kat = [{ kod: 'L12', umurHad: 12 }, { kod: 'P12', umurHad: 12 }, { kod: 'L10', umurHad: 10 }]
+sah('senaraiKategoriLayak tahun 2014 L (2026) → L12', senaraiKategoriLayak(tarikhDariTahun(2014), 'L', 2026, kat).map(k => k.kod), ['L12'])
+sah('senaraiKategoriLayak tahun 2016 P (2026) → P12', senaraiKategoriLayak(tarikhDariTahun(2016), 'P', 2026, kat).map(k => k.kod), ['P12'])
 
 console.log(`\n${gagal === 0 ? '🎉 SEMUA LULUS' : '❌ ADA GAGAL'} — ${lulus} lulus, ${gagal} gagal`)
 process.exit(gagal ? 1 : 0)

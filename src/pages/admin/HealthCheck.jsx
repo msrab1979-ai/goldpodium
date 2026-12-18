@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { collection, getDocs, getDocsFromServer, query, where, doc, deleteDoc, updateDoc, setDoc, getDoc, writeBatch, serverTimestamp, deleteField } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { idAtlet } from '../../utils/atletIdUtils'
 import { useAuth } from '../../context/AuthContext'
 import { noAcaraPapar, sahkanNoPapar, adaNoPapar } from '../../utils/acaraPaparUtils'
 
@@ -1263,10 +1264,10 @@ export default function HealthCheck() {
       // C1 — noBib mismatch
       const mismatch = []
       for (const p of pendList) {
-        const a = atletMap[p.noKP]
+        const a = atletMap[idAtlet(p)]
         if (!a) continue
         if (a.noBib && p.noBib && a.noBib !== p.noBib) {
-          mismatch.push(`noKP:${p.noKP} | atlet.noBib:${a.noBib} ≠ daftar.noBib:${p.noBib} | ${p.namaAtlet || '—'} (${p.kodSekolah || '—'})`)
+          mismatch.push(`id:${idAtlet(p)} | atlet.noBib:${a.noBib} ≠ daftar.noBib:${p.noBib} | ${p.namaAtlet || '—'} (${p.kodSekolah || '—'})`)
         }
       }
 
@@ -1286,7 +1287,7 @@ export default function HealthCheck() {
         const katSkl = sekolahKatMap[p.kodSekolah] || ''
         const key = `${p.noBib}|${katSkl}`
         bibCount[key] = bibCount[key] || []
-        bibCount[key].push(`${p.noKP} / ${p.namaAtlet || '—'} / ${p.kodSekolah || '—'} [${katSkl || '?'}]`)
+        bibCount[key].push(`${idAtlet(p)} / ${p.namaAtlet || '—'} / ${p.kodSekolah || '—'} [${katSkl || '?'}]`)
       }
       const dupBib = []
       for (const [key, list] of Object.entries(bibCount)) {
@@ -1299,14 +1300,15 @@ export default function HealthCheck() {
       // C3 — noBib kosong dalam pendaftaran
       const noBibKosong = pendList
         .filter(p => !p.noBib)
-        .map(p => `noKP:${p.noKP} | ${p.namaAtlet || '—'} | ${p.kodSekolah || '—'}`)
+        .map(p => `id:${idAtlet(p)} | ${p.namaAtlet || '—'} | ${p.kodSekolah || '—'}`)
 
-      // C4 — Rekod tidak lengkap (tiada noKP / namaAtlet / jantina / tarikhLahir)
+      // C4 — Rekod tidak lengkap (tiada ID murid / namaAtlet / jantina / tarikhLahir).
+      // Murid tanpa KP (medan atletId) SAH — jangan wajibkan noKP (KAJIAN-ID-MURID.md).
       const tidakLengkap = pendList
-        .filter(p => !p.noKP || !p.namaAtlet || !p.jantina || !p.tarikhLahir)
+        .filter(p => !(p.noKP || p.atletId) || !p.namaAtlet || !p.jantina || !p.tarikhLahir)
         .map(p => {
           const hilang = []
-          if (!p.noKP)        hilang.push('noKP')
+          if (!(p.noKP || p.atletId)) hilang.push('noKP/atletId')
           if (!p.namaAtlet)   hilang.push('namaAtlet')
           if (!p.jantina)     hilang.push('jantina')
           if (!p.tarikhLahir) hilang.push('tarikhLahir')
@@ -1396,7 +1398,7 @@ export default function HealthCheck() {
           details: noBibKosong,
         },
         {
-          label: 'Rekod pendaftaran lengkap (noKP, nama, jantina, tarikhLahir)',
+          label: 'Rekod pendaftaran lengkap (No KP / ID murid, nama, jantina, tarikhLahir)',
           status: tidakLengkap.length === 0 ? 'ok' : 'error',
           count: tidakLengkap.length,
           details: tidakLengkap,
