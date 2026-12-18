@@ -1,6 +1,6 @@
 # KAJIAN — Sistem ID Murid Tanpa No KP (PDPA)
 
-Tarikh: 2026-12-18 · Status: **F0 + F2 + F3 SIAP (deployed)** · F1 (rules), F4 (BIB), F5 (pilot) belum
+Tarikh: 2026-12-18 · Status: **F0 + F1 + F2 + F3 SIAP (deployed)** · F4 (BIB), F5 (pilot) belum
 Skop: dari PP daftar murid → acara → start list → keputusan → pingat → sijil → olahragawan → rekod → majlis tamat.
 
 ---
@@ -324,3 +324,25 @@ tahun lahir sahaja (abaikan 1 Jan) ✓ · tenant baharu tanpa KP secara lalai �
   (amaran + padam pendaftaran), suis admin → borang KP kembali, tambah ber-KP tidak berubah ·
   regresi 285 + rules 65 lulus. Tidak diuji browser: cipta tenant baharu (SuperadminPanel).
 - Nota dev: tulisan pertama selepas login dalam emulator kadang lambat ~10s (bukan bug live).
+
+---
+
+## 12. Log F1 (2026-12-19) — tutup baca awam data murid (rules)
+- `canReadTenant(schoolId)` = `canReadSchool` (admin/superadmin/guru) ATAU `sessionExists` (PP/pencatat).
+- `atlet` + `kejohanan/*/pendaftaran` read → `canReadTenant`. Tulis TIDAK berubah.
+- **Penemuan kritikal:** catch-all `kejohanan/{kejId}/{subcol}/{docId}` + `{path=**}` (read: true) turut
+  padan pendaftaran — rules OR → ubah rule spesifik sahaja TIDAK menutup apa-apa. Dikecualikan
+  (`subcol != 'pendaftaran'`, `path[0] != 'pendaftaran'`). Kawalan negatif membuktikan: tanpa kecualian,
+  6 ujian gagal (pendaftaran kekal terbuka).
+- Ujian: `test-baca-murid-rules.cjs` 32/32 (awam/anon ditolak; PP, pencatat, admin, superadmin tenant
+  sama boleh; silang tenant ditolak; heat/acara/kategori/medal_tally/tetapan/sekolah kekal awam) +
+  multitenant 30 · pulih-sesi 24 · anon-race 11 tiada regresi. E2E browser (rules sebenar): awam,
+  PP (senarai + Pilih Acara), admin (StartList jana heat), pencatat (dashboard, Input Keputusan, StartList).
+- **Live disahkan** (API tanpa token, mssdppki): atlet 403 · pendaftaran 403 · heat/acara/medal_tally/
+  kategori 200. Halaman awam live normal.
+- **Bug sedia ada ditemui (BUKAN F1 — berlaku sama dengan rules lama, ujian A/B):** StartList pencatat
+  papar "Tiada acara." selepas muat semula penuh dalam tab yang pernah melawat `/login` (laluan pautan
+  "Log masuk sebagai Pencatat"). Navigasi sidebar / F5 berikutnya OK. Perlu siasat berasingan.
+- **Penemuan lain (belum dibaiki):** `tenants/{id}/users` (kodAkses + pinHash pencatat) baca awam —
+  diperlukan login pencatat sebelum sesi wujud; perlu Cloud Function untuk tutup. `mata_olahragawan`
+  rule `canReadSchool` tidak berkesan (catch-all buka) — tiada KP (noBib), PP sijil pencapaian bergantung.

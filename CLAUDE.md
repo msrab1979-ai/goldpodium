@@ -1590,8 +1590,12 @@ Kajian penuh: `KAJIAN-ID-MURID.md` (deep/blind check, smoke, pilot, fasa F0–F5
   `pendaftaran_counter/atlet_{kod}`, transaction). `tarikhLahir` = `YYYY-07-01` + `tarikhLahirAnggaran`
   (kategori/gate umur TIDAK diubah). Import tanpa KP = `ImportMuridTanpaKPModal` berasingan (templat
   berisi id murid sedia ada). JANGAN tulis `noKP` untuk murid tanpa KP.
-- **Belum:** F1 tutup baca awam `atlet`/`pendaftaran` (rules — perlu helper baca sesi PP/pencatat;
-  deploy semasa user ada), B4/B5 BIB unik seluruh tenant + atomik, F5 pilot.
+- **F1 SIAP (rules deployed 2026-12-19):** `atlet` + `pendaftaran` baca = `canReadTenant` (admin/
+  superadmin/guru ATAU sesi PP/pencatat tenant sama). Catch-all `kejohanan/*` KECUALIKAN pendaftaran
+  (rules OR — tanpa ini rule spesifik tiada kesan). Ujian `test-baca-murid-rules.cjs` 32/32. JANGAN
+  baca atlet/pendaftaran dari halaman awam (SchoolLanding) — guna heat/medal_tally (noBib).
+- **Belum:** B4/B5 BIB unik seluruh tenant + atomik, F5 pilot. Bug sedia ada: StartList pencatat
+  "Tiada acara" selepas F5 dalam tab yang pernah melawat /login (bukan F1). `tenants/*/users` baca awam.
 - Ujian browser tempatan: `VITE_USE_EMULATOR=1 npm run dev` + `firebase emulators:start
   --only firestore,auth` (Java: `/opt/homebrew/opt/openjdk/bin`). Tab baharu Chrome TIDAK
   berkongsi login (sesi per-tab) — guna emulator + akaun ujian.

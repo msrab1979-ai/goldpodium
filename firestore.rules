@@ -47,6 +47,13 @@ service cloud.firestore {
         || sessionExists(schoolId);
     }
 
+    // Data peribadi murid (atlet, pendaftaran) — PDPA (KAJIAN-ID-MURID.md F1).
+    // Admin/superadmin/guru tenant ini ATAU sesi PP/pencatat tenant ini. Halaman awam
+    // TIDAK baca koleksi ini (keputusan awam guna heat/medal_tally — noBib sahaja).
+    function canReadTenant(schoolId) {
+      return canReadSchool(schoolId) || sessionExists(schoolId);
+    }
+
     // Superadmin + admin sekolah + guru (baca sahaja untuk laporan admin)
     function canReadSchool(schoolId) {
       return isAuth() && userExists() && (
@@ -151,7 +158,7 @@ service cloud.firestore {
 
     // ─── Atlet ────────────────────────────────────────────────────────────────
     match /tenants/{schoolId}/atlet/{atletId} {
-      allow read:  if true;
+      allow read:  if canReadTenant(schoolId);
       allow write: if canWriteTenant(schoolId);
     }
 
@@ -204,7 +211,7 @@ service cloud.firestore {
 
     // ─── Pendaftaran ──────────────────────────────────────────────────────────
     match /tenants/{schoolId}/kejohanan/{kejId}/pendaftaran/{docId} {
-      allow read:  if true;
+      allow read:  if canReadTenant(schoolId);
       allow write: if canWriteTenant(schoolId);
     }
 
@@ -215,14 +222,16 @@ service cloud.firestore {
     }
 
     // ─── Subcollection kejohanan lain (kategori, dll) ─────────────────────────
+    // Catch-all ini juga padan `pendaftaran/{id}` — rules OR, jadi WAJIB kecualikan,
+    // jika tidak pendaftaran kekal terbuka walaupun rule spesifik di atas ketat.
     match /tenants/{schoolId}/kejohanan/{kejId}/{subcol}/{docId} {
-      allow read:  if true;
+      allow read:  if subcol != 'pendaftaran';
       allow write: if canWriteTenant(schoolId);
     }
 
     // Catch-all deeper paths (contoh: kejohanan/x/tetapan/finalSetup, dll)
     match /tenants/{schoolId}/kejohanan/{kejId}/{path=**} {
-      allow read:  if true;
+      allow read:  if path[0] != 'pendaftaran';
       allow write: if canWriteTenant(schoolId);
     }
 
