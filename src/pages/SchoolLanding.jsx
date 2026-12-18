@@ -313,7 +313,7 @@ function RekodModal({ peserta, acara, schoolId, onClose }) {
 
 // ─── KeputusanExpanded ────────────────────────────────────────────────────────
 
-function KeputusanExpanded({ heats, acara, sekolahMap, isLoading, finalSetup, rekodDNK, schoolId }) {
+function KeputusanExpanded({ heats, acara, sekolahMap, isLoading, finalSetup, rekodDNK, schoolId, pakaiBib = true }) {
   const [rekodModal, setRekodModal] = useState(null)
 
   if (isLoading) return (
@@ -365,7 +365,7 @@ function KeputusanExpanded({ heats, acara, sekolahMap, isLoading, finalSetup, re
               <thead>
                 <tr className="border-b border-gray-100 text-gray-400 text-left">
                   <th className="pb-1 w-8">{colLabel}</th>
-                  {!isRelay && <th className="pb-1 w-10">BIB</th>}
+                  {!isRelay && pakaiBib && <th className="pb-1 w-10">BIB</th>}
                   <th className="pb-1">Atlet / Pasukan</th>
                 </tr>
               </thead>
@@ -379,7 +379,7 @@ function KeputusanExpanded({ heats, acara, sekolahMap, isLoading, finalSetup, re
                       <td className="py-1 font-bold text-center text-[#003399]">
                         {isPadang ? (p.giliran ?? i + 1) : (p.lorong ?? '—')}
                       </td>
-                      {!isRelay && <td className="py-1 text-gray-400 text-[10px]">{p.noBib || '—'}</td>}
+                      {!isRelay && pakaiBib && <td className="py-1 text-gray-400 text-[10px]">{p.noBib || '—'}</td>}
                       <td className="py-1">
                         {isRelay
                           ? <span className="font-semibold text-gray-800">{sekolahMap?.[p.kodSekolah] || p.namaSekolah || p.kodSekolah || '—'}</span>
@@ -421,7 +421,7 @@ function KeputusanExpanded({ heats, acara, sekolahMap, isLoading, finalSetup, re
           <thead>
             <tr className="text-[10px] text-gray-400 uppercase tracking-wide border-b border-gray-100 bg-gray-50/30">
               <th className="px-2 py-1.5 text-center w-7">#</th>
-              {!isRelay && <th className="px-1.5 py-1.5 text-center w-9">BIB</th>}
+              {!isRelay && pakaiBib && <th className="px-1.5 py-1.5 text-center w-9">BIB</th>}
               <th className="px-2 py-1.5 text-left">{isRelay ? 'Pasukan' : 'Nama Atlet'}</th>
               {!isRelay && <th className="hidden sm:table-cell px-3 py-1.5 text-left">Sekolah</th>}
               <th className="px-2 py-1.5 text-right">{isPadang ? 'Jarak' : 'Masa'}</th>
@@ -452,7 +452,7 @@ function KeputusanExpanded({ heats, acara, sekolahMap, isLoading, finalSetup, re
                       ? <span className="text-sm">{medal}</span>
                       : <span className="text-[10px] text-gray-400 font-bold">{kddk || (idx + 1)}</span>}
                   </td>
-                  {!isRelay && (
+                  {!isRelay && pakaiBib && (
                     <td className="px-1.5 py-2 text-center font-mono text-gray-500 text-[11px]">{p.noBib || '—'}</td>
                   )}
                   <td className="px-2 py-2">
@@ -594,7 +594,7 @@ function KeputusanExpanded({ heats, acara, sekolahMap, isLoading, finalSetup, re
 
 // ─── AcaraTableRow ────────────────────────────────────────────────────────────
 
-function AcaraTableRow({ item, isExpanded, onToggle, heats, isLoading, sekolahMap, kategoriMap, finalSetup, rekodDNK, schoolId }) {
+function AcaraTableRow({ item, isExpanded, onToggle, heats, isLoading, sekolahMap, kategoriMap, finalSetup, rekodDNK, schoolId, pakaiBib = true }) {
   const { acara, masaMula } = item
   // Paparan guna nombor papar; isihan & carian kekal guna nombor sebenar
   const noAcara      = noAcaraPapar(acara) || '—'
@@ -653,7 +653,7 @@ function AcaraTableRow({ item, isExpanded, onToggle, heats, isLoading, sekolahMa
       {isExpanded && (
         <tr>
           <td colSpan={7} className="bg-gray-50 border-b border-gray-200 p-0">
-            <KeputusanExpanded heats={heats} acara={acara} sekolahMap={sekolahMap} isLoading={isLoading} finalSetup={finalSetup} rekodDNK={rekodDNK} schoolId={schoolId} />
+            <KeputusanExpanded heats={heats} acara={acara} sekolahMap={sekolahMap} isLoading={isLoading} finalSetup={finalSetup} rekodDNK={rekodDNK} schoolId={schoolId} pakaiBib={pakaiBib} />
           </td>
         </tr>
       )}
@@ -1943,6 +1943,7 @@ export default function SchoolLanding() {
                                   ) : (
                                     <AcaraTableRow
                                       key={row.a.id}
+                                      pakaiBib={kej?.pakaiBib !== false}
                                       item={{ acara: row.a, masaMula: row.a.masa || '' }}
                                       isExpanded={expandedAcara.has(row.a.id)}
                                       onToggle={() => toggleAcara(row.a)}
@@ -2036,7 +2037,7 @@ export default function SchoolLanding() {
                           </button>
                           {isExp && (
                             <div className="border-t border-gray-100">
-                              <KeputusanExpanded heats={heatCache[a.id]} acara={a} sekolahMap={sekolahMap} isLoading={heatLoading.has(a.id)} finalSetup={finalSetup} rekodDNK={rekodCache[a.id]} schoolId={schoolId} />
+                              <KeputusanExpanded heats={heatCache[a.id]} acara={a} sekolahMap={sekolahMap} isLoading={heatLoading.has(a.id)} finalSetup={finalSetup} rekodDNK={rekodCache[a.id]} schoolId={schoolId} pakaiBib={kej?.pakaiBib !== false} />
                             </div>
                           )}
                         </div>

@@ -313,7 +313,7 @@ function cetakKertasJuruhebah({ acara, pesertaFinal, rekodSemasa, rekodTuntutan,
 
 // ─── PDF: Borang Teknikal Padang ──────────────────────────────────────────────
 
-function cetakBorangTeknikal({ acara, allHeatsList, namaKej, cfg }) {
+function cetakBorangTeknikal({ acara, allHeatsList, namaKej, cfg, pakaiBib = true }) {
   const bilanganCubaan = acara.bilanganCubaan || 6
   const pdf     = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
   const pageW   = pdf.internal.pageSize.getWidth()   // 297
@@ -382,12 +382,14 @@ function cetakBorangTeknikal({ acara, allHeatsList, namaKej, cfg }) {
 
     // ── Table ──
     const cubaanHeaders = Array.from({ length: bilanganCubaan }, (_, i) => `C${i + 1}`)
-    const headers = ['Bil', 'Nama Atlet / Sekolah', 'BIB', ...cubaanHeaders, 'Terbaik']
+    // Kejohanan tidak pakai BIB (kej.pakaiBib === false) → lajur BIB dibuang
+    const bibCol  = pakaiBib ? 1 : 0
+    const headers = ['Bil', 'Nama Atlet / Sekolah', ...(pakaiBib ? ['BIB'] : []), ...cubaanHeaders, 'Terbaik']
 
     const contentW = pageW - M * 2           // 277
     const bilW     = 10
     const namaW    = 72
-    const bibW     = 14
+    const bibW     = pakaiBib ? 14 : 0
     const remW     = contentW - bilW - namaW - bibW
     const cubW     = remW / (bilanganCubaan + 1)  // +1 for Terbaik col
 
@@ -398,14 +400,14 @@ function cetakBorangTeknikal({ acara, allHeatsList, namaKej, cfg }) {
     const rows = peserta.map((p, pi) => [
       String(pi + 1),
       (p.namaAtlet || '—') + '\n' + (p.namaSekolah || p.kodSekolah || ''),
-      p.noBib || p.lorong || '—',
+      ...(pakaiBib ? [p.noBib || p.lorong || '—'] : []),
       ...Array(bilanganCubaan).fill(''),
       '',
     ])
 
     const cubaanColStyles = Object.fromEntries(
       Array.from({ length: bilanganCubaan + 1 }, (_, i) => [
-        i + 3,
+        i + 2 + bibCol,
         { halign: 'center', cellWidth: cubW, minCellHeight: 14 },
       ])
     )
@@ -434,7 +436,7 @@ function cetakBorangTeknikal({ acara, allHeatsList, namaKej, cfg }) {
       columnStyles: {
         0: { halign: 'center', cellWidth: bilW },
         1: { cellWidth: namaW, fontStyle: 'bold' },
-        2: { halign: 'center', cellWidth: bibW, fontStyle: 'bold' },
+        ...(pakaiBib ? { 2: { halign: 'center', cellWidth: bibW, fontStyle: 'bold' } } : {}),
         ...cubaanColStyles,
       },
       margin: { left: M, right: M },
@@ -650,6 +652,7 @@ export default function CetakAcara() {
         allHeatsList: allHeats,
         namaKej,
         cfg,
+        pakaiBib:     kejohanan?.pakaiBib !== false,
       })
     } finally {
       setPrintingBorang(false)
