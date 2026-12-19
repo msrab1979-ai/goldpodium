@@ -841,12 +841,14 @@ export default function SuperadminPanel() {
   useEffect(() => {
     if (!menuTerbuka) return
     const tutup = () => setMenuTerbuka(null)
+    // Scroll DALAM menu (skrin pendek) jangan tutup menu
+    const tutupScroll = e => { if (!e.target?.closest?.('[data-menu-tindakan]')) tutup() }
     window.addEventListener('click', tutup)
-    window.addEventListener('scroll', tutup, true)
+    window.addEventListener('scroll', tutupScroll, true)
     window.addEventListener('resize', tutup)
     return () => {
       window.removeEventListener('click', tutup)
-      window.removeEventListener('scroll', tutup, true)
+      window.removeEventListener('scroll', tutupScroll, true)
       window.removeEventListener('resize', tutup)
     }
   }, [menuTerbuka])
@@ -1246,7 +1248,12 @@ export default function SuperadminPanel() {
                                     e.stopPropagation()
                                     if (menuBuka) { setMenuTerbuka(null); return }
                                     const r = e.currentTarget.getBoundingClientRect()
-                                    setMenuTerbuka({ id: s.id, top: r.bottom + 4, right: window.innerWidth - r.right })
+                                    // Baris bawah: ruang tak cukup → buka ke ATAS (dulu terkeluar skrin, tak boleh scroll)
+                                    const bawah = window.innerHeight - r.bottom
+                                    const keAtas = bawah < 440 && r.top > bawah
+                                    setMenuTerbuka(keAtas
+                                      ? { id: s.id, bottom: window.innerHeight - r.top + 4, right: window.innerWidth - r.right, maxH: r.top - 12 }
+                                      : { id: s.id, top: r.bottom + 4, right: window.innerWidth - r.right, maxH: bawah - 12 })
                                   }}
                                   title="Tindakan lain"
                                   className={`p-1.5 rounded-md transition-colors ${
@@ -1405,9 +1412,10 @@ export default function SuperadminPanel() {
         if (!s) return null
         return (
           <div
+            data-menu-tindakan
             onClick={e => e.stopPropagation()}
-            style={{ top: menuTerbuka.top, right: menuTerbuka.right }}
-            className="fixed z-50 w-52 bg-white border border-gray-200 rounded-xl shadow-2xl overflow-hidden"
+            style={{ top: menuTerbuka.top, bottom: menuTerbuka.bottom, right: menuTerbuka.right, maxHeight: menuTerbuka.maxH }}
+            className="fixed z-50 w-52 bg-white border border-gray-200 rounded-xl shadow-2xl overflow-y-auto"
           >
             <div className="px-3 py-2 border-b border-gray-100 bg-gray-50">
               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Tindakan</p>
