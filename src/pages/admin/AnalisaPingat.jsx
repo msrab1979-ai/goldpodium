@@ -7,8 +7,9 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { collection, getDocs, query, where, orderBy, doc, getDoc, setDoc } from 'firebase/firestore'
+import { collection, query, where, orderBy, doc, getDoc, setDoc } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -68,7 +69,7 @@ export default function AnalisaPingat() {
       setError('')
       try {
         // 1. Kejohanan aktif
-        const kejSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
+        const kejSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
         if (kejSnap.empty) { setError('Tiada kejohanan aktif.'); setLoading(false); return }
         const kej   = kejSnap.docs[0]
         const kejId = kej.id
@@ -76,7 +77,7 @@ export default function AnalisaPingat() {
         setPakaiBib(kej.data().pakaiBib !== false)
 
         // 2. Kategori list
-        const katSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'kategori'), orderBy('urutan')))
+        const katSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'kategori'), orderBy('urutan')))
         const katList = katSnap.docs
           .map(d => ({ kod: d.data().kod || d.id, label: d.data().label || d.data().nama || d.id, order: d.data().urutan ?? 99 }))
           .sort((a, b) => a.order - b.order)
@@ -87,7 +88,7 @@ export default function AnalisaPingat() {
         // 3. Sekolah map — dari koleksi 'sekolah' dulu, fallback ke atlet
         const skolMap  = {}
         try {
-          const skolColSnap = await getDocs(collection(db, 'tenants', schoolId, 'sekolah'))
+          const skolColSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'sekolah'))
           skolColSnap.docs.forEach(d => {
             const data = d.data()
             const kod  = data.kodSekolah || d.id
@@ -96,14 +97,14 @@ export default function AnalisaPingat() {
           })
         } catch {}
         // Fallback: isi dari koleksi atlet untuk kod yang tiada
-        const skolSnap = await getDocs(collection(db, 'tenants', schoolId, 'atlet'))
+        const skolSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'atlet'))
         skolSnap.docs.forEach(d => {
           const k = d.data().kodSekolah
           if (k && !skolMap[k]) skolMap[k] = d.data().namaSekolah || k
         })
 
         // 4. Rekod dipecah dari mata_olahragawan
-        const mataSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'mata_olahragawan'), where('kejohananId', '==', kejId)))
+        const mataSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'mata_olahragawan'), where('kejohananId', '==', kejId)))
         const tuntutanByBib = {}
         mataSnap.docs.forEach(d => {
           const data = d.data()
@@ -131,8 +132,8 @@ export default function AnalisaPingat() {
         // Perf: ambil SELURUH koleksi heat SEKALI (1 query) — bukan 1 query per acara
         // (loop N+1 dulu = ratusan query berturut → load lambat). Tapis ikut aceraId dalam JS.
         const [acaraSnap, allHeatSnap] = await Promise.all([
-          getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'), orderBy('noAcara'))),
-          getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat')),
+          getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'), orderBy('noAcara'))),
+          getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat')),
         ])
         const aMap = {}
 
@@ -244,13 +245,13 @@ export default function AnalisaPingat() {
     setAuditLoading(true)
     setAuditResult(null)
     try {
-      const kejSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
+      const kejSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
       if (kejSnap.empty) return
       const kejId = kejSnap.docs[0].id
 
-      const mataSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'mata_olahragawan'), where('kejohananId', '==', kejId)))
+      const mataSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'mata_olahragawan'), where('kejohananId', '==', kejId)))
 
-      const rekodSnap = await getDocs(collection(db, 'tenants', schoolId, 'rekod'))
+      const rekodSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'rekod'))
       const rekodLib     = {}
       const tuntutanLib  = {}
       rekodSnap.docs.forEach(d => {

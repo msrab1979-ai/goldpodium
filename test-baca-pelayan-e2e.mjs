@@ -7,6 +7,7 @@
  *   - semakBibBertindih  — dulu pulang [] → BIB tindih tidak dikesan
  *   - validasiPendaftaran — dulu had dikira dari cache kosong → lulus
  *   - rollbackPostRasmi   — dulu contrib medal_tally tak dijumpai → pingat lama kekal
+ *   - selarasIndeksKodAkses — cache kosong → beratur PADAM semua indeks login pencatat
  *
  * Jalan (rules terbuka, config di luar repo):
  *   PATH="/opt/homebrew/opt/openjdk/bin:$PATH" npx firebase emulators:exec --only firestore \
@@ -18,6 +19,7 @@ import { getDocsPelayan, pastiPelayan, luarTalian, MESEJ_LUAR_TALIAN } from './s
 import { semakBibBertindih } from './src/utils/bibTempah.js'
 import { validasiPendaftaran } from './src/utils/validasiPendaftaran.js'
 import { rollbackPostRasmi } from './src/utils/postRasmiUtils.js'
+import { selarasIndeksKodAkses } from './src/utils/kodAksesIndex.js'
 
 let pass = 0, fail = 0
 function ok(nama, cond, nota = '') {
@@ -39,6 +41,7 @@ await setDoc(kej('acara', '101'), { namaAcara: '100M', jenisAcara: 'lorong', kat
 await setDoc(kej('kategori', 'L12'), { kod: 'L12', umurHad: 12, hadAcaraIndividu: 1, hadAcaraBeregu: 1 })
 await setDoc(kej('acara', '102'), { namaAcara: '200M', jenisAcara: 'lorong', kategoriKod: 'L12', jantina: 'L', isIndividu: true })
 await setDoc(kej('pendaftaran', 'SKA-0001'), { atletId: 'SKA-0001', kodSekolah: 'SKA', acaraIds: ['101'], noBib: 'SKA002' })
+await setDoc(doc(db, 'tenants', S, 'kodAkses', 'CATAT01'), { userDocId: 'u1', nama: 'P', role: 'pencatat', isAktif: true })
 await setDoc(kej('medal_tally', 'SKA'), { emas: 1, jumlahPingat: 1, 'contrib_101-H1_SKA002': { pingat: 'emas', kategoriKod: 'L12', jantina: 'L' } })
 
 console.log('\n── Dalam talian')
@@ -75,6 +78,9 @@ ok('validasiPendaftaran gagal (bukan lulus dari cache kosong)', !!v.e && !v.r?.v
 const rb = await ralatDari(() => rollbackPostRasmi(db, { id: '101-H1', peserta: [] }, { id: '101', jantina: 'L' }, K, { schoolId: S, grantMedal: true }))
 ok('rollbackPostRasmi gagal (bukan langkau contrib senyap)', luarTalian(rb.e), rb.e?.message)
 
+const ix = await ralatDari(() => selarasIndeksKodAkses(S, []))
+ok('selarasIndeksKodAkses gagal (bukan beratur padam indeks)', luarTalian(ix.e), JSON.stringify(ix.r))
+
 await enableNetwork(db)
 console.log('\n── Kembali dalam talian')
 ok('getDocsPelayan berfungsi semula', (await getDocsPelayan(collection(db, 'tenants', S, 'atlet'))).size === 1)
@@ -86,6 +92,8 @@ ok('validasiPendaftaran dalam talian: had individu 1 dikuatkuasa', vOn.valid ===
 await rollbackPostRasmi(db, { id: '101-H1', peserta: [] }, { id: '101', jantina: 'L' }, K, { schoolId: S, grantMedal: true })
 const t = (await getDoc(kej('medal_tally', 'SKA'))).data()
 ok('rollback dalam talian padam contrib + tolak pingat', !t['contrib_101-H1_SKA002'] && t.emas === 0, JSON.stringify(t))
+
+ok('indeks kodAkses masih wujud selepas kembali dalam talian', (await getDoc(doc(db, 'tenants', S, 'kodAkses', 'CATAT01'))).exists())
 
 console.log(`\n${pass} lulus, ${fail} gagal`)
 process.exit(fail ? 1 : 0)

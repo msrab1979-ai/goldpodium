@@ -10,10 +10,11 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  collection, getDocs, getDoc, doc, query, where,
+  collection, getDoc, doc, query, where,
   writeBatch, updateDoc, orderBy,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 
 // ─── Konfigurasi Toggle ───────────────────────────────────────────────────────
@@ -169,32 +170,32 @@ export default function ResetSistem() {
     try {
       // Pendaftaran — atlet dengan noBib + pendaftaran docs
       const [atletSnap, pendSnap] = await Promise.all([
-        getDocs(query(collection(db, 'tenants', schoolId, 'atlet'), where('noBib', '!=', ''))),
-        getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'pendaftaran')),
+        getDocsPelayan(query(collection(db, 'tenants', schoolId, 'atlet'), where('noBib', '!=', ''))),
+        getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'pendaftaran')),
       ])
       c.pendaftaran = atletSnap.size + pendSnap.size
 
       // Jadual
-      const jadSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'jadual'))
+      const jadSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'jadual'))
       c.jadual = jadSnap.size
 
       // Keputusan & Heat — flat heat collection
-      const acaraSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'acara'))
-      const heatSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'heat'))
+      const acaraSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'acara'))
+      const heatSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'heat'))
       c.keputusan = heatSnap.size
 
       // Rekod Baru Kejohanan
-      const rekodBaruSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'rekod'), where('kejohananId', '==', kId)))
+      const rekodBaruSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'rekod'), where('kejohananId', '==', kId)))
       c.rekod_baru = rekodBaruSnap.size
 
       // Medal
-      const medalSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'medal_tally'))
+      const medalSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'medal_tally'))
       c.medal = medalSnap.size
 
       // Olahragawan
       const [mataSnap, pilSnap] = await Promise.all([
-        getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'mata_olahragawan')),
-        getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'pilihan_olahragawan')),
+        getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'mata_olahragawan')),
+        getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'pilihan_olahragawan')),
       ])
       c.olahragawan = mataSnap.size + pilSnap.size
 
@@ -202,13 +203,13 @@ export default function ResetSistem() {
       c.acara = acaraSnap.size
 
       // Kategori
-      const katSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'kategori'))
+      const katSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kId, 'kategori'))
       c.kategori = katSnap.size
 
       // Sekolah (derive from atlet unique kodSekolah)
       const sklSet = new Set()
       acaraSnap.docs.forEach(() => {}) // no-op, just to not confuse
-      const allAtletSnap = await getDocs(collection(db, 'tenants', schoolId, 'atlet'))
+      const allAtletSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'atlet'))
       allAtletSnap.docs.forEach(d => { const k = d.data().kodSekolah; if (k) sklSet.add(k) })
       c.sekolah = sklSet.size
 
@@ -223,7 +224,7 @@ export default function ResetSistem() {
     async function init() {
       setLoading(true)
       try {
-        const snap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
+        const snap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
         if (!snap.empty) {
           const d = snap.docs[0]
           setKejId(d.id)
@@ -272,9 +273,9 @@ export default function ResetSistem() {
       if (selected.has('pendaftaran')) {
         log('Memuatkan data pendaftaran & atlet…')
         const [atletSnap, pendSnap, counterSnap] = await Promise.all([
-          getDocs(collection(db, 'tenants', schoolId, 'atlet')),
-          getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran')),
-          getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran_counter')),
+          getDocsPelayan(collection(db, 'tenants', schoolId, 'atlet')),
+          getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran')),
+          getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran_counter')),
         ])
         // Padam rekod pendaftaran + counter
         await Promise.all([
@@ -290,7 +291,7 @@ export default function ResetSistem() {
       // ── Jadual ──
       if (selected.has('jadual')) {
         log('Memadam jadual acara…')
-        const snap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'jadual'))
+        const snap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'jadual'))
         await batchDelete(snap.docs.map(d => d.ref))
         log(`✓ Jadual — ${snap.size} rekod dipadam`, true)
       }
@@ -298,16 +299,16 @@ export default function ResetSistem() {
       // ── Keputusan & Heat ──
       if (selected.has('keputusan')) {
         log('Memadam heat & keputusan…')
-        const acaraSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'))
-        const heatAllSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'))
+        const acaraSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'))
+        const heatAllSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'))
         const heatTotal = heatAllSnap.size
         await batchDelete(heatAllSnap.docs.map(d => d.ref))
         await Promise.all(acaraSnap.docs.map(async aDoc =>
           updateDoc(aDoc.ref, { statusAcara: 'akan_datang', updatedAt: new Date() }).catch(() => {})
         ))
         const [bantSnap, pengesahanSnap] = await Promise.all([
-          getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'bantahan')),
-          getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pengesahan')),
+          getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'bantahan')),
+          getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pengesahan')),
         ])
         await Promise.all([
           batchDelete(bantSnap.docs.map(d => d.ref)),
@@ -319,7 +320,7 @@ export default function ResetSistem() {
       // ── Rekod Baru Kejohanan ──
       if (selected.has('rekod_baru')) {
         log('Memadam rekod pecah kejohanan…')
-        const snap = await getDocs(query(collection(db, 'tenants', schoolId, 'rekod'), where('kejohananId', '==', kejId)))
+        const snap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'rekod'), where('kejohananId', '==', kejId)))
         await batchDelete(snap.docs.map(d => d.ref))
         log(`✓ Rekod Pecah Kejohanan — ${snap.size} rekod dipadam`, true)
       }
@@ -327,7 +328,7 @@ export default function ResetSistem() {
       // ── Medal ──
       if (selected.has('medal')) {
         log('Memadam medal tally…')
-        const snap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'medal_tally'))
+        const snap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'medal_tally'))
         await batchDelete(snap.docs.map(d => d.ref))
         log(`✓ Medal Tally — ${snap.size} rekod dipadam`, true)
       }
@@ -336,8 +337,8 @@ export default function ResetSistem() {
       if (selected.has('olahragawan')) {
         log('Memadam mata & pilihan olahragawan…')
         const [mataSnap, pilSnap] = await Promise.all([
-          getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'mata_olahragawan')),
-          getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pilihan_olahragawan')),
+          getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'mata_olahragawan')),
+          getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pilihan_olahragawan')),
         ])
         await Promise.all([
           batchDelete(mataSnap.docs.map(d => d.ref)),
@@ -349,8 +350,8 @@ export default function ResetSistem() {
       // ── Acara Setup (cascade) ──
       if (selected.has('acara')) {
         log('Memadam setup acara (cascade heat)…')
-        const acaraSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'))
-        const heatAcaraSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'))
+        const acaraSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'))
+        const heatAcaraSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'))
         const total = acaraSnap.size + heatAcaraSnap.size
         await batchDelete(heatAcaraSnap.docs.map(d => d.ref))
         await batchDelete(acaraSnap.docs.map(d => d.ref))
@@ -360,7 +361,7 @@ export default function ResetSistem() {
       // ── Kategori ──
       if (selected.has('kategori')) {
         log('Memadam kategori…')
-        const snap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'kategori'))
+        const snap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'kategori'))
         await batchDelete(snap.docs.map(d => d.ref))
         log(`✓ Kategori — ${snap.size} rekod dipadam`, true)
       }
@@ -368,7 +369,7 @@ export default function ResetSistem() {
       // ── Sekolah ──
       if (selected.has('sekolah')) {
         log('Memadam sekolah…')
-        const snap = await getDocs(collection(db, 'tenants', schoolId, 'atlet'))
+        const snap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'atlet'))
         const kodSet = new Set(snap.docs.map(d => d.data().kodSekolah).filter(Boolean))
         log(`✓ Sekolah — ${kodSet.size} sekolah unik (sekolah dikesan dari atlet, tiada koleksi sekolah berasingan)`, true)
       }
@@ -411,13 +412,13 @@ export default function ResetSistem() {
     const log = (text) => setSyncLog(prev => [...prev, text])
     try {
       log('Membaca data atlet…')
-      const atletSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'atlet'), where('noBib', '!=', '')))
+      const atletSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'atlet'), where('noBib', '!=', '')))
       const atletMap = {}
       atletSnap.docs.forEach(d => { atletMap[d.id] = d.data() })
       log(`${atletSnap.size} atlet dengan noBib dijumpai.`)
 
       log('Membaca pendaftaran docs…')
-      const pendSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran'))
+      const pendSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran'))
       log(`${pendSnap.size} rekod pendaftaran dijumpai.`)
 
       const batch = writeBatch(db)

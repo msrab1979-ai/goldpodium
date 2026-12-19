@@ -16,10 +16,11 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  collection, getDocs, doc, setDoc, updateDoc, deleteDoc, deleteField,
+  collection, doc, setDoc, updateDoc, deleteDoc, deleteField,
   query, orderBy, where, serverTimestamp, getDoc, writeBatch,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { withPortalView } from '../../hooks/useSchoolId'
 import jsPDF from 'jspdf'
@@ -952,8 +953,8 @@ export default function Rekod() {
 
     // rekod library + kejohanan aktif
     const [rekodSnap, kejSnap] = await Promise.allSettled([
-      getDocs(collection(db, 'tenants', schoolId, 'rekod')),
-      getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan']))),
+      getDocsPelayan(collection(db, 'tenants', schoolId, 'rekod')),
+      getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan']))),
     ])
     if (rekodSnap.status === 'fulfilled') {
       const allRekod = rekodSnap.value.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -971,8 +972,8 @@ export default function Rekod() {
         setAktifKejId(kejId)
         setAktifKejNama(kejSnap.value.docs[0].data().namaKejohanan || kejId)
         const [aSnap, katSnap] = await Promise.all([
-          getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara')),
-          getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'kategori'), orderBy('urutan'))),
+          getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara')),
+          getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'kategori'), orderBy('urutan'))),
         ])
         const acaraDocs = aSnap.docs.map(d => ({ id: d.id, ...d.data() }))
         acaraDocs.sort((a, b) => (a.kategoriKod || '').localeCompare(b.kategoriKod || ''))
@@ -994,7 +995,7 @@ export default function Rekod() {
   useEffect(() => {
     if (!aktifKejId) return
     let cancelled = false
-    getDocs(collection(db, 'tenants', schoolId, 'kejohanan', aktifKejId, 'mata_olahragawan'))
+    getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', aktifKejId, 'mata_olahragawan'))
       .then(snap => {
         if (cancelled) return
         const rekodKej = []
@@ -1200,7 +1201,7 @@ export default function Rekod() {
       const peringkatKej = PKOD[(kejDoc.data()?.peringkat || '').toLowerCase()] || 'D'
 
       // Cari acara yang match
-      const acaraSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', aktifKejId, 'acara'))
+      const acaraSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', aktifKejId, 'acara'))
       const matchAcara = acaraSnap.docs.find(d => {
         const a = d.data()
         const nama = a.namaAcaraPendek || a.namaAcara || ''
@@ -1222,7 +1223,7 @@ export default function Rekod() {
       const rekodSedia = rekodSnap.exists() ? rekodSnap.data() : null
 
       // Cari semua heat rasmi untuk acara ini
-      const heatSnap = await getDocs(
+      const heatSnap = await getDocsPelayan(
         query(collection(db, 'tenants', schoolId, 'kejohanan', aktifKejId, 'heat'),
           where('aceraId', '==', acaraDoc.id))
       )
@@ -1338,13 +1339,13 @@ export default function Rekod() {
       const peringkatKej = PKOD[(kejDoc.data()?.peringkat || '').toLowerCase()] || 'D'
 
       // 1. Ambil semua acara untuk kejohanan aktif
-      const acaraSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', aktifKejId, 'acara'))
+      const acaraSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', aktifKejId, 'acara'))
       const semuaAcara = acaraSnap.docs.map(d => ({ id: d.id, ...d.data() }))
 
       // 2. Ambil tuntutan & mata_olahragawan untuk cross-check
       const [tuntutanSnap, mataSnap] = await Promise.all([
-        getDocs(collection(db, 'tenants', schoolId, 'rekod')),
-        getDocs(collection(db, 'tenants', schoolId, 'kejohanan', aktifKejId, 'mata_olahragawan')),
+        getDocsPelayan(collection(db, 'tenants', schoolId, 'rekod')),
+        getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', aktifKejId, 'mata_olahragawan')),
       ])
       const tuntutanSet = new Set(
         tuntutanSnap.docs.filter(d => d.id.endsWith('_tuntutan')).map(d => d.id.replace('_tuntutan', ''))
@@ -1371,7 +1372,7 @@ export default function Rekod() {
       // 3. Scan semua acara — rekod boleh berlaku di mana-mana fasa
       for (const acara of semuaAcara) {
 
-        const heatSnap = await getDocs(
+        const heatSnap = await getDocsPelayan(
           query(collection(db, 'tenants', schoolId, 'kejohanan', aktifKejId, 'heat'), where('aceraId', '==', acara.id))
         )
 
@@ -1538,12 +1539,12 @@ export default function Rekod() {
     let kemaskini = 0, skip = 0
     try {
       // 1. Ambil kejohananId aktif
-      const kejSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
+      const kejSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
       if (kejSnap.empty) { setRefreshResult({ err: 'Tiada kejohanan aktif.' }); return }
       const kejId = kejSnap.docs[0].data().kejohananId || kejSnap.docs[0].id
 
       // 2. Ambil semua mata_olahragawan untuk kejohanan ini
-      const mataSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'mata_olahragawan'))
+      const mataSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'mata_olahragawan'))
 
       for (const mataDoc of mataSnap.docs) {
         const mataData = mataDoc.data()
@@ -1568,7 +1569,7 @@ export default function Rekod() {
           const samaPrestasi = Number(lib.prestasi) === Number(fieldVal.prestasiBaru)
           if (samaPrestasi) {
             // Cuba cari rekod_sejarah untuk acara ini
-            const sejarahSnap = await getDocs(
+            const sejarahSnap = await getDocsPelayan(
               query(collection(db, 'tenants', schoolId, 'rekod_sejarah'), where('rekodId', '==', rKey))
             )
             if (!sejarahSnap.empty) {
@@ -1639,7 +1640,7 @@ export default function Rekod() {
     try {
       // 1. Cari SEMUA acara yang match (kategoriKod + jantina + nama match dgn variant)
       // Boleh ada multiple acara dengan nama sama (contoh: 100M L12A dalam heat & final)
-      const acaraSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'))
+      const acaraSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'))
       const namaR = (rekod.namaAcara || '').trim().toUpperCase()
       const namaRPendek = (rekod.namaAcaraPendek || '').trim().toUpperCase()
       const matchAcaraList = acaraSnap.docs.filter(a => {
@@ -1665,7 +1666,7 @@ export default function Rekod() {
         const fieldKey = `rekod_${acaraId}`
 
         // 2. Padam field rekod_{acaraId} dari mata_olahragawan
-        const mataSnap = await getDocs(
+        const mataSnap = await getDocsPelayan(
           collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'mata_olahragawan')
         )
         for (const d of mataSnap.docs) {
@@ -1676,7 +1677,7 @@ export default function Rekod() {
         }
 
         // 3. Buang flag pecahRekod/samaiRekod dari heat.peserta
-        const heatSnap = await getDocs(
+        const heatSnap = await getDocsPelayan(
           query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'), where('aceraId', '==', acaraId))
         )
         for (const h of heatSnap.docs) {

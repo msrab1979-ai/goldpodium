@@ -18,10 +18,11 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  collection, getDocs, doc, setDoc, updateDoc, deleteDoc,
+  collection, doc, setDoc, updateDoc, deleteDoc,
   serverTimestamp, query, orderBy, where, writeBatch, getDoc, deleteField,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { sahkanNoPapar } from '../../utils/acaraPaparUtils'
 import { useAuth } from '../../context/AuthContext'
 import { rollbackPostRasmi } from '../../utils/postRasmiUtils'
@@ -857,8 +858,14 @@ function AddAcaraRow({ tarikhAcara, schoolId, kejId, kategoriList, acaraList, on
       return setErr('Tidak boleh sisip — ada acara dalam senarai ini sudah ada keputusan. Padam keputusan dahulu.')
     }
     const toRenameIds = new Set(toRename.map(a => String(a.noAcara)))
-    const pendSnap = await getDocs(collection(db, `tenants/${schoolId}/kejohanan/${kejId}/pendaftaran`)).catch(() => null)
-    if (pendSnap) {
+    // Gagal baca = TOLAK sisip (dulu .catch(() => null) melangkau semakan pendaftaran sepenuhnya)
+    let pendSnap
+    try {
+      pendSnap = await getDocsPelayan(collection(db, `tenants/${schoolId}/kejohanan/${kejId}/pendaftaran`))
+    } catch (e) {
+      return setErr('Tidak dapat menyemak pendaftaran — ' + e.message)
+    }
+    {
       const adaPend = pendSnap.docs.some(d => {
         const ids = d.data().acaraIds || []
         return ids.some(id => toRenameIds.has(String(id)))
@@ -1811,7 +1818,7 @@ function AcaraModal({ mode, initial, schoolId, kejId, onClose, onSaved, kategori
       if (isMove) {
         await setDoc(newRef, payload)
 
-        const heatsSnap = await getDocs(collection(db, aPath, oldNoAcara, 'heat'))
+        const heatsSnap = await getDocsPelayan(collection(db, aPath, oldNoAcara, 'heat'))
         const ops = []
         heatsSnap.docs.forEach(hd => {
           ops.push({ t:'s', ref: doc(db, aPath, newDocId, 'heat', hd.id), data: hd.data() })
@@ -2170,8 +2177,8 @@ function DeleteModal({ acara, acaraList = [], schoolId, kejId, isSuperadmin = fa
         const rows = await Promise.all(rantaian.map(async a => {
           const keys  = kunciAcara(a)
           const snaps = await Promise.all([
-            getDocs(query(heatCol, where('aceraId', 'in', keys.slice(0, 10)))),
-            getDocs(query(heatCol, where('acaraId', 'in', keys.slice(0, 10)))),
+            getDocsPelayan(query(heatCol, where('aceraId', 'in', keys.slice(0, 10)))),
+            getDocsPelayan(query(heatCol, where('acaraId', 'in', keys.slice(0, 10)))),
           ])
           const seen  = new Set()
           const heats = []
@@ -3070,7 +3077,7 @@ function SlotKhas({ schoolId, kejId, tarikhHari }) {
     setLoading(true)
     try {
       const sPath = slotColPath(schoolId, kejId)
-      const snap  = await getDocs(query(
+      const snap  = await getDocsPelayan(query(
         collection(db, sPath),
         where('tarikhAcara', '==', tarikhHari)
       ))
@@ -3333,7 +3340,7 @@ export default function AcaraSetup() {
   const fetchKategori = useCallback(async () => {
     if (!schoolId || !kejId) return
     try {
-      const snap = await getDocs(collection(db, katColPath(schoolId, kejId)))
+      const snap = await getDocsPelayan(collection(db, katColPath(schoolId, kejId)))
       const list = snap.docs.map(d => {
         const data = d.data()
         return { id: d.id, ...data, kod: data.kod || d.id }
@@ -3351,7 +3358,7 @@ export default function AcaraSetup() {
     setLoading(true)
     fetchKategori()
     try {
-      const snap = await getDocs(collection(db, acaraColPath(schoolId, kejId)))
+      const snap = await getDocsPelayan(collection(db, acaraColPath(schoolId, kejId)))
       const list = snap.docs.map(d => ({ id: d.id, ...d.data() }))
       list.sort((a, b) => {
         const na = Number(a.noAcara || a.id) || 0
@@ -3434,7 +3441,7 @@ export default function AcaraSetup() {
     setPamadLoading(true)
     try {
       const aPath = acaraColPath(schoolId, kejId)
-      const snap  = await getDocs(collection(db, aPath))
+      const snap  = await getDocsPelayan(collection(db, aPath))
       const batch = writeBatch(db)
       snap.docs.forEach(d => batch.delete(d.ref))
       await batch.commit()

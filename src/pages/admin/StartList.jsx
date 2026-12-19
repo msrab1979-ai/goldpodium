@@ -21,10 +21,11 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
-  collection, getDocs, getDoc, doc, setDoc, deleteDoc, updateDoc,
+  collection, getDoc, doc, setDoc, deleteDoc, updateDoc,
   serverTimestamp, query, orderBy, where, writeBatch, deleteField,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { idAtlet } from '../../utils/atletIdUtils'
 import { useAuth } from '../../context/AuthContext'
 import useSchoolId from '../../hooks/useSchoolId'
@@ -417,7 +418,7 @@ function GenerateModal({ acara, peserta, onClose, onGenerated, sekolahMap = {}, 
     const aceraKey = acara.aceraId || acara.id
     try {
       // Padam heat lama dulu (supaya heat lama tidak kekal bersama heat baru)
-      const existSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'heat'), where('aceraId', '==', aceraKey)))
+      const existSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'heat'), where('aceraId', '==', aceraKey)))
       if (!existSnap.empty) {
         const delBatch = writeBatch(db)
         existSnap.docs.forEach(d => delBatch.delete(d.ref))
@@ -709,11 +710,11 @@ async function generateHeatsForAcara({ acara, pesertaAll, kejohananId, schoolId,
 
   // Semak heat sedia ada
   if (skipJikaAda) {
-    const existSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'heat'), where('aceraId', '==', aceraKey)))
+    const existSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'heat'), where('aceraId', '==', aceraKey)))
     if (!existSnap.empty) return { status: 'skip', sebab: 'heat sedia ada' }
   } else {
     // Padam heat lama
-    const existSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'heat'), where('aceraId', '==', aceraKey)))
+    const existSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'heat'), where('aceraId', '==', aceraKey)))
     if (!existSnap.empty) {
       const delBatch = writeBatch(db)
       existSnap.docs.forEach(d => delBatch.delete(d.ref))
@@ -850,7 +851,7 @@ function JanaSemuaModal({ kejohananId, acaraList, kategoriList = [], namaSekolah
     // Ambil semua pendaftaran sekali
     let pesertaAll = []
     try {
-      const snap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran'))
+      const snap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran'))
       pesertaAll = snap.docs.map(d => d.data())
     } catch (e) {
       setProgress({ done: 0, total, log: [{ status:'error', msg:'Gagal muat pendaftaran: ' + e.message }] })
@@ -1416,7 +1417,7 @@ function QuickJanaModal({ acara, kejohananId, onClose, onDone, schoolId = '', at
 
   useEffect(() => {
     if (!schoolId) return
-    getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran'))
+    getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran'))
       .then(snap => {
         const all = snap.docs.map(d => d.data())
         setPeserta(tapisPesertaAcara(all, acara))
@@ -1455,7 +1456,7 @@ function QuickJanaModal({ acara, kejohananId, onClose, onDone, schoolId = '', at
     const aceraKey = acara.aceraId || acara.id
     try {
       // Padam heat lama untuk acara ini sahaja
-      const existSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'heat'), where('aceraId', '==', aceraKey)))
+      const existSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'heat'), where('aceraId', '==', aceraKey)))
       if (!existSnap.empty) {
         const delBatch = writeBatch(db)
         existSnap.docs.forEach(d => delBatch.delete(d.ref))
@@ -1704,8 +1705,8 @@ export default function StartList() {
   useEffect(() => {
     if (!schoolId) return
     Promise.all([
-      getDocs(collection(db, 'tenants', schoolId, 'atlet')),
-      getDocs(collection(db, 'tenants', schoolId, 'sekolah')).catch(() => ({ docs: [] })),
+      getDocsPelayan(collection(db, 'tenants', schoolId, 'atlet')),
+      getDocsPelayan(collection(db, 'tenants', schoolId, 'sekolah')).catch(() => ({ docs: [] })),
     ]).then(([atletSnap, sekolahSnap]) => {
       const sklMap = {}
       // Sumber 1: koleksi 'sekolah' (lebih tepat, ada namaSekolah + bibPrefix)
@@ -1737,7 +1738,7 @@ export default function StartList() {
   // Fetch kategori bila selectedKej berubah (per-kejohanan)
   useEffect(() => {
     if (!schoolId || !selectedKej) return
-    getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'kategori'), orderBy('urutan')))
+    getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'kategori'), orderBy('urutan')))
       .then(snap => setKategoriList(snap.docs.map(d => ({ id: d.id, ...d.data() }))))
       .catch(() => {})
   }, [schoolId, selectedKej])
@@ -1746,7 +1747,7 @@ export default function StartList() {
   useEffect(() => {
     if (!schoolId) return
     setMuatAcara('memuat')
-    getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
+    getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
       .then(snap => {
         if (!snap.empty) {
           const d = snap.docs[0]
@@ -1804,7 +1805,7 @@ export default function StartList() {
     // jadualMap dibina dari doc acara (SUMBER UTAMA — acara.tarikhAcara/masa/lokasi),
     // kemudian koleksi `jadual` di-overlay atas jika wujud (tenant lama). Koleksi
     // `jadual` kosong untuk tenant GP → dulu Tab Hari mati; kini acara jadi sumber.
-    getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'acara'), orderBy('kategoriKod')))
+    getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'acara'), orderBy('kategoriKod')))
       .then(async snap => {
         const acaraDocs = snap.docs.map(d => { const data = d.data(); return { id: d.id, ...data, aceraId: data.aceraId || d.id } })
         // Luar talian: SDK pulang cache kosong — jangan papar "Tiada acara." palsu
@@ -1825,7 +1826,7 @@ export default function StartList() {
 
         // 2) Overlay koleksi `jadual` (tenant lama) — nilai yang di-set di situ menang
         try {
-          const jSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'jadual')))
+          const jSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'jadual')))
           jSnap.docs.forEach(d => {
             const j = d.data()
             const aid = j.aceraId || j.acaraId
@@ -1843,7 +1844,7 @@ export default function StartList() {
         setMuatAcara('siap')
       }).catch(e => { console.error('StartList: gagal muat acara', e); setMuatAcara('ralat') })
     // Fetch pengesahan semua sekolah
-    getDocs(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'pengesahan'))
+    getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'pengesahan'))
       .then(snap => {
         const map = {}
         snap.docs.forEach(d => { map[d.id] = d.data() })
@@ -1854,7 +1855,7 @@ export default function StartList() {
   // Fetch peserta count semua acara (untuk status panel)
   useEffect(() => {
     if (!selectedKej || !schoolId) { setPesertaCountMap({}); return }
-    getDocs(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'pendaftaran'))
+    getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'pendaftaran'))
       .then(snap => {
         const map = {}
         const sekolahSet = new Set()
@@ -1875,7 +1876,7 @@ export default function StartList() {
     if (!selectedKej || !schoolId || acaraList.length === 0) { setHeatCountMap({}); return }
     let cancelled = false
     // Fetch all heats for this kejohanan in one query, then group by aceraId
-    getDocs(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'))
+    getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'))
       .then(snap => {
         if (cancelled) return
         const map = {}
@@ -1900,8 +1901,8 @@ export default function StartList() {
     const aceraKey = selectedAcara.aceraId || selectedAcara.id
     try {
       const [pendSnap, heatSnap, rekod] = await Promise.all([
-        getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'pendaftaran'))),
-        getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aceraKey))),
+        getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'pendaftaran'))),
+        getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aceraKey))),
         cariRekodUntukAcara(schoolId, selectedAcara),
       ])
       // Tapis peserta (alias-match + guard jantina)
@@ -1929,7 +1930,7 @@ export default function StartList() {
     setSaringanAcara(sar || null)
     if (!sar) { setSaringanHeats([]); return }
     const sarKey = sar.aceraId || sar.id
-    getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', sarKey)))
+    getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', sarKey)))
       .then(snap => setSaringanHeats(snap.docs.map(d => ({ id: d.id, ...d.data() }))))
       .catch(() => setSaringanHeats([]))
   }, [selectedAcara, selectedKej, schoolId, acaraList])
@@ -1976,7 +1977,7 @@ export default function StartList() {
     )
     if (!anakAcara) return
     const anakKey = anakAcara.aceraId || anakAcara.id
-    const anakSnap = await getDocs(
+    const anakSnap = await getDocsPelayan(
       query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', anakKey))
     )
     const anakHeats = anakSnap.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -2000,7 +2001,7 @@ export default function StartList() {
     // Fetch heat TERKINI dari Firestore — heatList (React state) boleh stale jika
     // keputusan rasmi dimasukkan di peranti/tab lain selepas acara ini dipilih di sini.
     const aceraKeyFresh = selectedAcara.aceraId || selectedAcara.id
-    const freshSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aceraKeyFresh)))
+    const freshSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aceraKeyFresh)))
     const freshHeats = freshSnap.docs.map(d => ({ id: d.id, heatId: d.id, ...d.data() }))
     // Gate: semak keputusan guna data fresh, bukan heatList yang mungkin stale
     const heatsAdaKeputusan = heatAdaKeputusan(freshHeats)
@@ -2041,7 +2042,7 @@ export default function StartList() {
     const aid = acara.aceraId || acara.id
     setResetingAceraId(aid)
     try {
-      const heatSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aid)))
+      const heatSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aid)))
       // Gate: semak keputusan
       const heatsData = heatSnap.docs.map(d => ({ id: d.id, ...d.data() }))
       const adaKeputusan = heatAdaKeputusan(heatsData)
@@ -2076,7 +2077,7 @@ export default function StartList() {
         { finalDijanaKe: deleteField() }
       ).catch(() => {})
       // Reset pengesahan sekolah yang daftar acara ini sahaja
-      const pendSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'pendaftaran'))
+      const pendSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'pendaftaran'))
       const skolahTerkesan = new Set(
         pendSnap.docs
           .filter(d => (d.data().acaraIds || []).includes(aid))
@@ -2084,7 +2085,7 @@ export default function StartList() {
           .filter(Boolean)
       )
       if (skolahTerkesan.size > 0) {
-        const pgSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'pengesahan'))
+        const pgSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'pengesahan'))
         const pgBatch = writeBatch(db)
         pgSnap.docs
           .filter(d => skolahTerkesan.has(d.id))
@@ -2116,7 +2117,7 @@ export default function StartList() {
       const acaraAktif = acaraList.filter(a => a.isAktif !== false)
       for (const acara of acaraAktif) {
         const aid = acara.aceraId || acara.id
-        const heatSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aid)))
+        const heatSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aid)))
         // Rollback dulu heat rasmi acara INI SENDIRI (cth Terus Final tanpa anak),
         // kemudian heat Final/SF anak (cth acara saringan) — kedua-dua kes disokong.
         const heatsData = heatSnap.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -2134,7 +2135,7 @@ export default function StartList() {
         ).catch(() => {})
       }
       // Reset semua pengesahan
-      const pgSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'pengesahan'))
+      const pgSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'pengesahan'))
       if (!pgSnap.empty) {
         const pgBatch = writeBatch(db)
         pgSnap.docs.forEach(d => pgBatch.delete(d.ref))
@@ -2157,7 +2158,7 @@ export default function StartList() {
     if (hariHeatMap[aid]) return // sudah dimuatkan
     setHariHeatLoading(aid)
     try {
-      const snap = await getDocs(
+      const snap = await getDocsPelayan(
         query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aid))
       )
       setHariHeatMap(prev => ({
@@ -2176,7 +2177,7 @@ export default function StartList() {
       const [cfgSnap, rekodDNK, allHeatsSnap] = await Promise.all([
         getDoc(doc(db, 'tenants', schoolId, 'tetapan', 'home')),
         cariRekodUntukAcara(schoolId, a),
-        getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aid))),
+        getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aid))),
       ])
       const cfg = cfgSnap.exists() ? cfgSnap.data() : {}
       const jumlahHeatTotal = allHeatsSnap.docs.filter(d => d.data().fasa !== 'final').length
@@ -2251,7 +2252,7 @@ export default function StartList() {
       const acaraWithHeats = await Promise.all(
         acaraHari.map(async a => {
           const aid = a.aceraId || a.id
-          const snap = await getDocs(
+          const snap = await getDocsPelayan(
             query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aid))
           )
           return { ...a, heats: snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.noHeat ?? 0) - (b.noHeat ?? 0)), jadual: jadualMap[aid] || {} }
@@ -2572,7 +2573,7 @@ export default function StartList() {
     setCetakHariLoading(aid)
     try {
       // Fetch heat untuk acara ini
-      const heatSnap = await getDocs(
+      const heatSnap = await getDocsPelayan(
         query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aid))
       )
       const heats = heatSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.noHeat ?? 0) - (b.noHeat ?? 0))
@@ -2802,7 +2803,7 @@ export default function StartList() {
       const acaraWithHeats = await Promise.all(
         acaraBalapan.map(async a => {
           const aid = a.aceraId || a.id
-          const snap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aid)))
+          const snap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aid)))
           return { ...a, heats: snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.noHeat ?? 0) - (b.noHeat ?? 0)), jadual: jadualMap[aid] || {} }
         })
       )
@@ -2920,7 +2921,7 @@ export default function StartList() {
       const acaraWithHeats = await Promise.all(
         acaraPadang.map(async a => {
           const aid = a.aceraId || a.id
-          const snap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aid)))
+          const snap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat'), where('aceraId', '==', aid)))
           return { ...a, heats: snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.noHeat ?? 0) - (b.noHeat ?? 0)), jadual: jadualMap[aid] || {} }
         })
       )

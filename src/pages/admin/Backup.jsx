@@ -9,9 +9,10 @@
 
 import { useState, useRef } from 'react'
 import {
-  collection, getDocs, doc, writeBatch, setDoc, query, where,
+  collection, doc, writeBatch, setDoc, query, where,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 
@@ -38,7 +39,7 @@ async function janaSheetExcel(schoolId, addLog) {
   const XLSX = await import('xlsx')
   // 1. Kejohanan aktif
   addLog('Mencari kejohanan aktif...')
-  const kejSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
+  const kejSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
   if (kejSnap.empty) throw new Error('Tiada kejohanan aktif.')
   const kej = { id: kejSnap.docs[0].id, ...kejSnap.docs[0].data() }
   const namaKej = kej.namaKejohanan || kej.id
@@ -48,10 +49,10 @@ async function janaSheetExcel(schoolId, addLog) {
   // 2. Fetch semua data
   addLog('Mengambil data Firestore...')
   const [atletSnap, acaraSnap, pendSnap, katSnap] = await Promise.all([
-    getDocs(collection(db, 'tenants', schoolId, 'atlet')),
-    getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kej.id, 'acara')),
-    getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kej.id, 'pendaftaran')),
-    getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kej.id, 'kategori')),
+    getDocsPelayan(collection(db, 'tenants', schoolId, 'atlet')),
+    getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kej.id, 'acara')),
+    getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kej.id, 'pendaftaran')),
+    getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kej.id, 'kategori')),
   ])
 
   // Derive sekolah from atlet
@@ -281,13 +282,13 @@ async function janaSheetExcel(schoolId, addLog) {
 // ─── Export helpers ───────────────────────────────────────────────────────────
 
 async function ambilKoleksi(schoolId, ...pathSegments) {
-  const snap = await getDocs(collection(db, 'tenants', schoolId, ...pathSegments))
+  const snap = await getDocsPelayan(collection(db, 'tenants', schoolId, ...pathSegments))
   return snap.docs.map(d => ({ _id: d.id, ...d.data() }))
 }
 
 async function ambilKejohananLengkap(schoolId, addLog) {
   addLog('Mengambil senarai kejohanan...')
-  const kejSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan'))
+  const kejSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan'))
   const hasil = []
 
   for (const kejDoc of kejSnap.docs) {
@@ -295,35 +296,35 @@ async function ambilKejohananLengkap(schoolId, addLog) {
     addLog(`  Kejohanan ${kejDoc.id}...`)
 
     // Acara
-    const acaraSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'acara'))
+    const acaraSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'acara'))
     const acaraList = acaraSnap.docs.map(d => ({ _id: d.id, ...d.data() }))
 
     // Heat (flat)
-    const heatSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'heat'))
+    const heatSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'heat'))
     kejData._heat = heatSnap.docs.map(d => ({ _id: d.id, ...d.data() }))
 
     // Pendaftaran
-    const pendSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'pendaftaran'))
+    const pendSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'pendaftaran'))
     kejData._pendaftaran = pendSnap.docs.map(d => ({ _id: d.id, ...d.data() }))
 
     // Pengesahan
-    const pengesSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'pengesahan'))
+    const pengesSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'pengesahan'))
     kejData._pengesahan = pengesSnap.docs.map(d => ({ _id: d.id, ...d.data() }))
 
     // Kategori per-kejohanan
-    const katSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'kategori'))
+    const katSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'kategori'))
     kejData._kategori = katSnap.docs.map(d => ({ _id: d.id, ...d.data() }))
 
     // Jadual per-kejohanan
-    const jadualSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'jadual'))
+    const jadualSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'jadual'))
     kejData._jadual = jadualSnap.docs.map(d => ({ _id: d.id, ...d.data() }))
 
     // Medal tally per-kejohanan
-    const medalSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'medal_tally'))
+    const medalSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'medal_tally'))
     kejData._medal_tally = medalSnap.docs.map(d => ({ _id: d.id, ...d.data() }))
 
     // Mata olahragawan per-kejohanan
-    const mataSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'mata_olahragawan'))
+    const mataSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejDoc.id, 'mata_olahragawan'))
     kejData._mata_olahragawan = mataSnap.docs.map(d => ({ _id: d.id, ...d.data() }))
 
     kejData._acara = acaraList

@@ -6,7 +6,8 @@
  * dan menyemak pinHash dalam rules sesi. Indeks diselaraskan oleh admin (Pengurusan Pengguna).
  */
 
-import { collection, doc, getDocs, serverTimestamp, writeBatch } from 'firebase/firestore'
+import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore'
+import { getDocsPelayan } from './bacaPelayan'
 import { db } from '../firebase/config'
 
 // Kod akses sah sebagai ID dokumen (tiada '/', bukan '.'/'..')
@@ -30,7 +31,7 @@ export function binaIndeksKodAkses(users = []) {
 export async function selarasIndeksKodAkses(schoolId, users = []) {
   if (!schoolId) return 0
   const mahu = binaIndeksKodAkses(users)
-  const snap = await getDocs(collection(db, 'tenants', schoolId, 'kodAkses'))
+  const snap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kodAkses'))
   const ada  = Object.fromEntries(snap.docs.map(d => [d.id, d.data()]))
   const batch = writeBatch(db)
   let n = 0

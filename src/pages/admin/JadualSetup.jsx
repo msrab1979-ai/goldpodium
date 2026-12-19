@@ -10,10 +10,11 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  collection, getDocs, doc, setDoc, deleteDoc, updateDoc, getDoc,
+  collection, doc, setDoc, deleteDoc, updateDoc, getDoc,
   serverTimestamp, query, orderBy, where, writeBatch,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 // ─── Konstanta ────────────────────────────────────────────────────────────────
 
@@ -22,14 +23,14 @@ async function deleteAllAcara(schoolId, kejohananId, onLog = console.log) {
   if (!schoolId || !kejohananId) return
   onLog(`⚠️ Padam SEMUA acara + jadual untuk kejohanan: ${kejohananId}`)
   const BATCH = 400
-  const acaraSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'acara'))
+  const acaraSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'acara'))
   let b = writeBatch(db), n = 0
   for (const d of acaraSnap.docs) {
     b.delete(d.ref); n++
     if (n % BATCH === 0) { await b.commit(); b = writeBatch(db) }
   }
   if (n % BATCH !== 0) await b.commit()
-  const jSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'jadual'))
+  const jSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'jadual'))
   let jb = writeBatch(db), jn = 0
   for (const d of jSnap.docs) {
     jb.delete(d.ref); jn++
@@ -501,7 +502,7 @@ function EditModal({ schoolId, row, onClose, onSaved, allRows, kejId }) {
   // Load bilangan heat untuk acara ini (flat heat collection)
   useEffect(() => {
     if (!schoolId || !kejId || !row.noAcara || row.noAcara === '—') { setHeatCount(0); return }
-    getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'), where('aceraId', '==', String(row.noAcara))))
+    getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'), where('aceraId', '==', String(row.noAcara))))
       .then(snap => setHeatCount(snap.size))
       .catch(() => setHeatCount(0))
   }, [schoolId, row.noAcara, kejId])
@@ -793,7 +794,7 @@ export default function JadualSetup() {
   // ── Load kejohanan aktif — redirect terus ke AcaraSetup ──────────────────
   useEffect(() => {
     if (!schoolId) return
-    getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'persediaan', 'draf'])))
+    getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'persediaan', 'draf'])))
       .then(snap => {
         if (!snap.empty) {
           const d = snap.docs[0]
@@ -833,7 +834,7 @@ export default function JadualSetup() {
         acaraRows.map(r => {
           const key = String(r.noAcara)
           if (!key || key === '—') return Promise.resolve({ key, count: 0, hasFinal: false })
-          return getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'), where('aceraId', '==', key)))
+          return getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'), where('aceraId', '==', key)))
             .then(snap => ({
               key,
               count:    snap.size,
@@ -873,8 +874,8 @@ export default function JadualSetup() {
     setHeatCountMap({})
     try {
       const [jadualSnap, acaraSnap] = await Promise.all([
-        getDocs(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'jadual')),
-        getDocs(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'acara')),
+        getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'jadual')),
+        getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'acara')),
       ])
 
       const acaraMap = buildAcaraMap(acaraSnap)

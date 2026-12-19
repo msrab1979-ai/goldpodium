@@ -5,11 +5,12 @@
 
 import { useState, useEffect } from 'react'
 import {
-  collection, getDocs, getDoc, doc, setDoc, updateDoc, deleteDoc, deleteField,
+  collection, getDoc, doc, setDoc, updateDoc, deleteDoc, deleteField,
   serverTimestamp, query, orderBy, writeBatch, where, limit,
 } from 'firebase/firestore'
 // Firebase Auth tidak digunakan lagi untuk sekolah — login via Firestore PIN check
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import PasswordInput from '../../components/ui/PasswordInput'
 import { hashPin } from '../../utils/hashPin'
@@ -204,7 +205,7 @@ function ImportSekolahModal({ onClose, onDone, schoolId }) {
         return { data: norm, idx: i + 2, ...validateImportRowSekolah(norm) }
       })
       // B4: prefix BIB mesti unik seluruh tenant (fail + sekolah sedia ada)
-      const sediaSnap = await getDocs(collection(db, 'tenants', schoolId, 'sekolah'))
+      const sediaSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'sekolah'))
       const ralatP = ralatPrefixImport(
         parsed.map(p => ({ kod: p.data.kodSekolah, prefix: p.data.bibPrefix })),
         sediaSnap.docs.map(d => ({ id: d.id, ...d.data() })))
@@ -540,7 +541,7 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
       const prefixBaru   = form.bibPrefix.trim().toUpperCase()
       const prefixBerubah = isEdit ? prefixBaru !== (initial?.bibPrefix || '').toUpperCase() : true
       if (prefixBerubah) {
-        const prefixSnap = await getDocs(query(
+        const prefixSnap = await getDocsPelayan(query(
           collection(db, 'tenants', schoolId, 'sekolah'),
           where('bibPrefix', '==', prefixBaru)
         ))
@@ -554,7 +555,7 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
 
       // Block perubahan kodSekolah jika ada atlet berdaftar — elak orphan records
       if (kodBerubah) {
-        const atletSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'atlet'), where('kodSekolah', '==', kodLama), limit(1)))
+        const atletSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'atlet'), where('kodSekolah', '==', kodLama), limit(1)))
         if (!atletSnap.empty) {
           setErr(`Kod sekolah tidak boleh diubah — terdapat atlet yang menggunakan kod "${kodLama}". Sila hubungi pentadbir sistem.`)
           setBusy(false)
@@ -1401,7 +1402,7 @@ export default function SekolahSetup() {
     if (!schoolId) return
     setLoading(true)
     try {
-      const snap = await getDocs(query(collection(db, 'tenants', schoolId, 'sekolah'), orderBy('kodSekolah')))
+      const snap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'sekolah'), orderBy('kodSekolah')))
       setList(snap.docs.map(d => ({ id: d.id, ...d.data() })))
     } catch { setList([]) }
     finally { setLoading(false) }
@@ -1547,7 +1548,7 @@ export default function SekolahSetup() {
   async function doPadamSemua() {
     setDeleting(true)
     try {
-      const snap = await getDocs(collection(db, 'tenants', schoolId, 'sekolah'))
+      const snap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'sekolah'))
       if (snap.empty) { setModal(null); return }
       // Firestore batch max 500 ops
       const chunks = []
@@ -1608,7 +1609,7 @@ export default function SekolahSetup() {
     if (!isBibLike) return
     setBibSearching(true)
     try {
-      const snap = await getDocs(query(
+      const snap = await getDocsPelayan(query(
         collection(db, 'tenants', schoolId, 'atlet'),
         where('noBib', '==', trimmed),
         limit(1)

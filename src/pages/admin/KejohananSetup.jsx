@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  collection, getDocs, doc, setDoc, updateDoc,
+  collection, doc, setDoc, updateDoc,
   serverTimestamp, query, orderBy, writeBatch,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { bacaModTenant, MOD_RUMAH } from '../../utils/modTenant'
 
@@ -641,7 +642,7 @@ export default function KejohananSetup() {
     if (!schoolId) return
     setLoading(true)
     try {
-      const snap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), orderBy('createdAt', 'desc')))
+      const snap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan'), orderBy('createdAt', 'desc')))
       setKejohananList(snap.docs.map(d => ({ ...d.data() })))
     } catch {
       setKejohananList([])

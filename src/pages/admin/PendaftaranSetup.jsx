@@ -18,10 +18,11 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import {
-  collection, getDocs, doc, setDoc, updateDoc, deleteDoc,
+  collection, doc, setDoc, updateDoc, deleteDoc,
   getDoc, writeBatch, serverTimestamp, query, orderBy,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import { kiraKategori, senaraiKategoriLayak, padanJantina, warnaBadgeKategori } from '../../utils/kategoriUtils'
@@ -369,8 +370,8 @@ function TabAtlet({ schoolId, kejId, tahunKej, kategoriList }) {
     setLoading(true)
     try {
       const [atletSnap, pendSnap] = await Promise.all([
-        getDocs(query(collection(db, atletColPath(schoolId)), orderBy('nama'))),
-        getDocs(collection(db, pendColPath(schoolId, kejId))),
+        getDocsPelayan(query(collection(db, atletColPath(schoolId)), orderBy('nama'))),
+        getDocsPelayan(collection(db, pendColPath(schoolId, kejId))),
       ])
       setAtletList(atletSnap.docs.map(d => ({ id: d.id, ...d.data() })))
       const pm = {}
@@ -579,9 +580,9 @@ function TabDaftarAcara({ schoolId, kejId, tahunKej, kategoriList }) {
     setLoading(true)
     try {
       const [atletSnap, acaraSnap, pendSnap] = await Promise.all([
-        getDocs(query(collection(db, atletColPath(schoolId)), orderBy('nama'))),
-        getDocs(query(collection(db, acaraColPath(schoolId, kejId)), orderBy('noAcara'))),
-        getDocs(collection(db, pendColPath(schoolId, kejId))),
+        getDocsPelayan(query(collection(db, atletColPath(schoolId)), orderBy('nama'))),
+        getDocsPelayan(query(collection(db, acaraColPath(schoolId, kejId)), orderBy('noAcara'))),
+        getDocsPelayan(collection(db, pendColPath(schoolId, kejId))),
       ])
       setAtletList(atletSnap.docs.map(d => ({ id: d.id, ...d.data() })))
       setAcaraList(acaraSnap.docs.map(d => ({ id: d.id, ...d.data() })))
@@ -848,7 +849,7 @@ export default function PendaftaranSetup() {
   useEffect(() => {
     async function load() {
       const [katSnap, kejSnap] = await Promise.all([
-        getDocs(query(collection(db, katColPath(schoolId, kejId)), orderBy('urutan'))),
+        getDocsPelayan(query(collection(db, katColPath(schoolId, kejId)), orderBy('urutan'))),
         getDoc(doc(db, kejDocPath(schoolId, kejId))),
       ])
       setKategoriList(katSnap.docs.map(d => ({ id: d.id, ...d.data() })))

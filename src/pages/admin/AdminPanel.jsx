@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
-import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore'
+import { collection, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import useSchoolId from '../../hooks/useSchoolId'
 import { useNavigate } from 'react-router-dom'
@@ -309,10 +310,10 @@ export default function AdminPanel() {
     try {
       const [schSnap, teachSnap, evSnap, athSnap, resSnap] = await Promise.all([
         getDoc(doc(db, 'tenants', schoolId)),
-        getDocs(collection(db, 'tenants', schoolId, 'teachers')),
-        getDocs(collection(db, 'tenants', schoolId, 'events')),
-        getDocs(collection(db, 'tenants', schoolId, 'athletes')),
-        getDocs(collection(db, 'tenants', schoolId, 'results')),
+        getDocsPelayan(collection(db, 'tenants', schoolId, 'teachers')),
+        getDocsPelayan(collection(db, 'tenants', schoolId, 'events')),
+        getDocsPelayan(collection(db, 'tenants', schoolId, 'athletes')),
+        getDocsPelayan(collection(db, 'tenants', schoolId, 'results')),
       ])
       if (schSnap.exists()) setSchoolData(schSnap.data())
       setTeachers(teachSnap.docs.map(d => d.data()))

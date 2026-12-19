@@ -1,9 +1,10 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
 import {
-  collection, doc, getDocs, getDoc, updateDoc, serverTimestamp, query, where,
+  collection, doc, getDoc, updateDoc, serverTimestamp, query, where,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import useSchoolId from '../../hooks/useSchoolId'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -33,10 +34,10 @@ export default function PengesahanPeserta() {
       if (kejSnap.exists()) setNamaKej(kejSnap.data().namaKejohanan || '')
 
       // Sekolah yang ada pendaftaran dalam kejohanan ini sahaja
-      const pendSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran'))
+      const pendSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran'))
       const kodSet = new Set(pendSnap.docs.map(d => d.data().kodSekolah).filter(Boolean))
 
-      const sSnap = await getDocs(collection(db, 'tenants', schoolId, 'sekolah'))
+      const sSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'sekolah'))
       const sekolahMap = {}
       sSnap.docs.forEach(d => { sekolahMap[d.id] = { kodSekolah: d.id, ...d.data() } })
 
@@ -46,7 +47,7 @@ export default function PengesahanPeserta() {
       setSekolahList(list)
 
       // Pengesahan map
-      const pgSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pengesahan'))
+      const pgSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pengesahan'))
       const map = {}
       pgSnap.docs.forEach(d => { map[d.id] = d.data() })
       setPengesahanMap(map)

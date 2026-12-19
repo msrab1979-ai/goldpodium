@@ -11,10 +11,11 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  collection, doc, getDoc, getDocs, query, where, onSnapshot, orderBy,
+  collection, doc, getDoc, query, where, onSnapshot, orderBy,
   setDoc, deleteDoc, serverTimestamp,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 
 // ─── Padanan atlet ────────────────────────────────────────────────────────────
@@ -141,7 +142,7 @@ function AtletModal({ atlet, namaKej, katLabelFn, onClose, schoolId }) {
     // Fallback: rekod_* tiada dalam mata_olahragawan — fetch dari rekod collection by atletId (noBib)
     if (!atlet.noBib || !atlet.kejohananId) return
     setRekodLoading(true)
-    getDocs(query(
+    getDocsPelayan(query(
       collection(db, 'tenants', schoolId, 'rekod'),
       where('atletId', '==', atlet.noBib),
       where('kejohananId', '==', atlet.kejohananId),
@@ -1011,7 +1012,7 @@ export default function Olahragawan() {
   // ── Kategori dari Firestore ──────────────────────────────────────────────
   useEffect(() => {
     if (!schoolId || !selKej) return
-    getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', selKej, 'kategori'), orderBy('urutan')))
+    getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', selKej, 'kategori'), orderBy('urutan')))
       .then(snap => setKategoriList(snap.docs.map(d => ({ id: d.id, ...d.data() }))))
       .catch(() => {})
   }, [schoolId, selKej])
@@ -1030,7 +1031,7 @@ export default function Olahragawan() {
   // ── Kejohanan aktif ──────────────────────────────────────────────────────
   useEffect(() => {
     if (!schoolId) return
-    getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
+    getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
       .then(snap => {
         if (!snap.empty) {
           const d = snap.docs[0]
@@ -1060,7 +1061,7 @@ export default function Olahragawan() {
   // ── Load pilihan admin ───────────────────────────────────────────────────
   useEffect(() => {
     if (!selKej) { setPilihan({}); return }
-    getDocs(collection(db, 'tenants', schoolId, 'kejohanan', selKej, 'pilihan_olahragawan'))
+    getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', selKej, 'pilihan_olahragawan'))
       .then(snap => {
         const map = {}
         snap.docs.forEach(d => {
@@ -1075,7 +1076,7 @@ export default function Olahragawan() {
   // ── Load anugerah custom ─────────────────────────────────────────────────
   useEffect(() => {
     if (!selKej) { setAnugerahCustom([]); return }
-    getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', selKej, 'anugerah_custom'), orderBy('cipta')))
+    getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', selKej, 'anugerah_custom'), orderBy('cipta')))
       .then(snap => setAnugerahCustom(snap.docs.map(d => ({ id: d.id, ...d.data() }))))
       .catch(() => {})
   }, [selKej])

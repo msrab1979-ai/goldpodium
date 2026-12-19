@@ -16,10 +16,11 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import {
-  collection, getDocs, doc, getDoc, updateDoc,
+  collection, doc, getDoc, updateDoc,
   serverTimestamp, query, where, orderBy,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import { runPostRasmi, rollbackPostRasmi } from '../../utils/postRasmiUtils'
@@ -525,7 +526,7 @@ function AcaraHeatPanel({ acara, atletMap, schoolId, kejId, kejDoc, onRefresh })
   const muatHeats = useCallback(async () => {
     setMuatTurun(true)
     try {
-      const snap = await getDocs(
+      const snap = await getDocsPelayan(
         query(
           query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'), where('aceraId', '==', acara.id)),
           orderBy('noHeat')
@@ -687,8 +688,8 @@ export default function InputKeputusan() {
       setMuatTurun(true)
       try {
         const [aSnap, atsSnap, kSnap] = await Promise.all([
-          getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'), orderBy('noAcara'))),
-          getDocs(collection(db, 'tenants', schoolId, 'atlet')),
+          getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'), orderBy('noAcara'))),
+          getDocsPelayan(collection(db, 'tenants', schoolId, 'atlet')),
           getDoc(doc(db, 'tenants', schoolId, 'kejohanan', kejId)),
         ])
         if (!aktif) return

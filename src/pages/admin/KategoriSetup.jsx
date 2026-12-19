@@ -17,10 +17,11 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  collection, getDocs, doc, setDoc, updateDoc, deleteDoc,
+  collection, doc, setDoc, updateDoc, deleteDoc,
   serverTimestamp, query, orderBy, getDoc, where, writeBatch,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { MOD_RUMAH, JENIS_RUMAH } from '../../utils/modTenant'
 import { standardKelayakan, lorongAcara, BIL_HEAT_SF_LALAI } from '../../utils/finalistUtils'
@@ -532,7 +533,7 @@ export function TetapanFinal({ kategoriList, schoolId, kejId }) {
       try {
         const tetapanPath = `tenants/${schoolId}/kejohanan/${kejId}/tetapan`
         const acaraPath = `tenants/${schoolId}/kejohanan/${kejId}/acara`
-        const acaraSnap = await getDocs(collection(db, acaraPath))
+        const acaraSnap = await getDocsPelayan(collection(db, acaraPath))
         const semuaAcara = acaraSnap.docs.map(d => ({ id: d.id, ...d.data() }))
         // Bina map: QF aceraId → SF aceraId (SF ada parentAcaraId + peringkat separuh_akhir)
         const sfMap = {}
@@ -576,7 +577,7 @@ export function TetapanFinal({ kategoriList, schoolId, kejId }) {
         setAcaraList(senarai)
 
         // Heat count dari flat heat collection
-        const heatSnap = await getDocs(collection(db, `tenants/${schoolId}/kejohanan/${kejId}/heat`)).catch(() => ({ docs: [] }))
+        const heatSnap = await getDocsPelayan(collection(db, `tenants/${schoolId}/kejohanan/${kejId}/heat`)).catch(() => ({ docs: [] }))
         const hm = {}
         heatSnap.docs.forEach(d => {
           const aid = d.data().aceraId
@@ -585,7 +586,7 @@ export function TetapanFinal({ kategoriList, schoolId, kejId }) {
         setHeatCountMap(hm)
 
         const pendPath = `tenants/${schoolId}/kejohanan/${kejId}/pendaftaran`
-        const pendSnap = await getDocs(collection(db, pendPath))
+        const pendSnap = await getDocsPelayan(collection(db, pendPath))
         const pm = {}
         pendSnap.docs.forEach(d => {
           ;(d.data().acaraIds || []).forEach(id => { pm[id] = (pm[id] || 0) + 1 })
@@ -1230,7 +1231,7 @@ export default function KategoriSetup() {
   async function fetchList() {
     setLoading(true)
     try {
-      const snap = await getDocs(query(collection(db, katPath(schoolId, kejId)), orderBy('urutan')))
+      const snap = await getDocsPelayan(query(collection(db, katPath(schoolId, kejId)), orderBy('urutan')))
       setList(snap.docs.map(d => ({ id: d.id, ...d.data() })))
     } catch { setList([]) } finally { setLoading(false) }
   }

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  collection, getDocs, doc, addDoc, updateDoc, deleteDoc, deleteField, setDoc,
+  collection, doc, addDoc, updateDoc, deleteDoc, deleteField, setDoc,
   serverTimestamp, Timestamp,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
@@ -9,6 +9,7 @@ import { useAuth } from '../../context/AuthContext'
 import PasswordInput from '../../components/ui/PasswordInput'
 import { hashPin } from '../../utils/hashPin'
 import { selarasIndeksKodAkses } from '../../utils/kodAksesIndex'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -271,7 +272,8 @@ export default function UserManagement() {
     try {
       // Susun dalam JS — orderBy('createdAt') menyembunyikan pengguna tanpa medan itu (data
       // lama/manual), dan indeks kodAkses mesti merangkumi SEMUA pengguna
-      const snap = await getDocs(collection(db, 'tenants', schoolId, 'users'))
+      // Dari pelayan: cache kosong (luar talian) akan menyebabkan selaras indeks MEMADAM semua kod
+      const snap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'users'))
       const masa = u => u.createdAt?.toMillis?.() ?? 0
       setUsers(snap.docs.map(d => ({ uid: d.id, ...d.data() })).sort((a, b) => masa(b) - masa(a)))
       setUsersSah(true)
