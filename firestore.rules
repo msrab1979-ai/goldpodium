@@ -15,12 +15,17 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
-    // Superadmin DIKUNCI pada satu emel (log masuk emel + kata laluan). Doc users dengan
-    // role 'superadmin' dari akaun lain (anon, admin tenant, akaun emel lain) TIDAK diiktiraf.
+    // Superadmin DIKUNCI pada satu emel — log masuk Google (emel disahkan Google).
+    // 'password' kekal SEMENTARA (peralihan + skrip fix-*.mjs) — buang selepas Google disahkan.
+    // Doc users role 'superadmin' dari akaun lain (anon, admin tenant, emel lain) TIDAK diiktiraf.
     function isEmelSuperadmin() {
       return isAuth()
         && request.auth.token.get('email', '') == 'msrab1979@gmail.com'
-        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'password';
+        && (
+          (request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'google.com'
+            && request.auth.token.get('email_verified', false) == true)
+          || request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'password'
+        );
     }
 
     function isSuperadmin() {

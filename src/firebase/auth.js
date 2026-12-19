@@ -8,6 +8,8 @@ import {
   reauthenticateWithCredential,
   sendPasswordResetEmail,
   onAuthStateChanged,
+  signInWithPopup,
+  GoogleAuthProvider,
 } from 'firebase/auth'
 import {
   doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp,
@@ -309,6 +311,12 @@ export async function loginWithEmail(email, password) {
 
   const userData = userSnap.data()
 
+  // Superadmin WAJIB guna butang Google (rules hanya terima akaun Google emel superadmin)
+  if (userData.role === 'superadmin') {
+    await firebaseSignOut(auth)
+    throw Object.assign(new Error('Superadmin sila guna butang "Log masuk dengan Google".'), { code: 'superadmin-google' })
+  }
+
   if (userData.isAktif === false) {
     await firebaseSignOut(auth)
     throw Object.assign(new Error('Account is inactive. Contact admin.'), { code: 'auth/user-disabled' })
@@ -377,6 +385,62 @@ export async function loginWithEmail(email, password) {
     mustChangePassword: userData.mustChangePassword === true,
   }
 
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify(session))
+  return session
+}
+
+// ── Login — Superadmin (Google sahaja) ────────────────────────────────────────
+// Akaun Google mesti = SUPERADMIN_EMAIL (rules: isEmelSuperadmin). Akaun lain → log keluar.
+// Firebase satu-akaun-satu-emel: akaun emel+kata laluan lama dipaut ke Google → uid kekal.
+
+export async function loginSuperadminGoogle() {
+  let u
+  try { u = (await signInWithPopup(auth, new GoogleAuthProvider())).user }
+  catch (e) {
+    if (e?.code === 'auth/popup-closed-by-user' || e?.code === 'auth/cancelled-popup-request') throw new Error('Log masuk dibatalkan.')
+    if (e?.code === 'auth/popup-blocked') throw new Error('Tetingkap Google disekat oleh pelayar. Benarkan pop-up untuk laman ini, kemudian cuba lagi.')
+    if (e?.code === 'auth/operation-not-allowed') throw new Error('Log masuk Google belum dihidupkan di Firebase Console (Authentication → Sign-in method → Google).')
+    if (e?.code === 'auth/network-request-failed') throw new Error('Tiada sambungan internet. Cuba lagi.')
+    throw new Error('Log masuk Google gagal. Cuba lagi.')
+  }
+
+  const emel = (u.email || '').toLowerCase()
+  if (!SUPERADMIN_EMAIL || emel !== SUPERADMIN_EMAIL.toLowerCase() || !u.emailVerified) {
+    await firebaseSignOut(auth)
+    throw new Error(`Akaun ${emel || 'ini'} bukan superadmin. Admin sekolah sila guna emel + kata laluan.`)
+  }
+
+  const ref  = doc(db, 'users', u.uid)
+  let snap = await getDoc(ref)
+  if (!snap.exists()) {
+    // uid Google baharu (akaun lama tidak dipaut) — cipta doc superadmin (rules: emel superadmin sahaja)
+    await setDoc(ref, {
+      uid: u.uid, email: emel, name: u.displayName || emel,
+      role: 'superadmin', schoolId: '', isAktif: true, createdAt: serverTimestamp(),
+    })
+    snap = await getDoc(ref)
+  }
+  const userData = snap.data()
+  if (userData.role !== 'superadmin') {
+    await firebaseSignOut(auth)
+    throw new Error('Akaun ini bukan superadmin.')
+  }
+
+  const lastDevice = userData.lastDevice || ''
+  const thisDevice = navigator.userAgent.slice(0, 100)
+  if (lastDevice && lastDevice !== thisDevice) alertSuperadminNewDevice(emel)
+  try {
+    await updateDoc(ref, { lastDevice: thisDevice, lastLogin: serverTimestamp() })
+  } catch { /* bukan kritikal */ }
+
+  const session = {
+    uid:      u.uid,
+    email:    emel,
+    name:     u.displayName || userData.name || '',
+    role:     'superadmin',
+    schoolId: '',
+    isAktif:  true,
+  }
   sessionStorage.setItem(SESSION_KEY, JSON.stringify(session))
   return session
 }
