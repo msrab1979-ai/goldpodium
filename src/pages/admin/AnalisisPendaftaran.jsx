@@ -16,9 +16,10 @@
 
 import { useState, useEffect } from 'react'
 import {
-  collection, getDocs, query, where, orderBy,
+  collection, query, where, orderBy,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import jsPDF from 'jspdf'
@@ -910,7 +911,7 @@ export default function AnalisisPendaftaran() {
       setErr(null)
       try {
         // 1. Kejohanan aktif
-        const kejSnap = await getDocs(
+        const kejSnap = await getDocsPelayan(
           query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan']))
         )
         if (cancelled) return
@@ -921,9 +922,9 @@ export default function AnalisisPendaftaran() {
 
         // 2. Kategori + sekolah (cuba koleksi sekolah dulu, fallback ke atlet)
         const [katSnap, atletSnap, sekolahSnap] = await Promise.all([
-          getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'kategori'), orderBy('urutan'))),
-          getDocs(collection(db, 'tenants', schoolId, 'atlet')),
-          getDocs(collection(db, 'tenants', schoolId, 'sekolah')),
+          getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'kategori'), orderBy('urutan'))),
+          getDocsPelayan(collection(db, 'tenants', schoolId, 'atlet')),
+          getDocsPelayan(collection(db, 'tenants', schoolId, 'sekolah')),
         ])
         if (cancelled) return
         const katList = katSnap.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -958,14 +959,14 @@ export default function AnalisisPendaftaran() {
         setSekolahList(sklList)
 
         // 3. Acara
-        const acaraSnap = await getDocs(
+        const acaraSnap = await getDocsPelayan(
           query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'), orderBy('noAcara'))
         )
         const acList = acaraSnap.docs.map(d => ({ id: d.id, ...d.data() }))
         setAcaraList(acList)
 
         // 4. Pendaftaran
-        const daftarSnap = await getDocs(
+        const daftarSnap = await getDocsPelayan(
           collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran')
         )
         const daftarDocs = daftarSnap.docs.map(d => d.data())

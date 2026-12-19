@@ -7,9 +7,10 @@
 
 import { useState, useEffect } from 'react'
 import {
-  collection, getDocs, doc, getDoc, query, where, orderBy,
+  collection, doc, getDoc, query, where, orderBy,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import JSZip from 'jszip'
@@ -72,7 +73,7 @@ export default function MuatTurunSijil() {
       setSijilCfg(sijilSnap.data())
 
       // Kejohanan aktif
-      const kejSnap = await getDocs(
+      const kejSnap = await getDocsPelayan(
         query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan']))
       )
       if (kejSnap.empty) {
@@ -84,7 +85,7 @@ export default function MuatTurunSijil() {
       setKejohanan(kej)
 
       // Senarai sekolah — derive dari atlet (sekolah collection removed in GP)
-      const atletAllSnap = await getDocs(collection(db, 'tenants', schoolId, 'atlet'))
+      const atletAllSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'atlet'))
       const sklMap = {}
       atletAllSnap.docs.forEach(d => {
         const data = d.data()
@@ -111,10 +112,10 @@ export default function MuatTurunSijil() {
   async function loadAtletSekolah(kodSekolah) {
     setLoadingSkl(true)
     try {
-      const atletSnap = await getDocs(
+      const atletSnap = await getDocsPelayan(
         query(collection(db, 'tenants', schoolId, 'atlet'), where('kodSekolah', '==', kodSekolah))
       )
-      const pendSnap = await getDocs(
+      const pendSnap = await getDocsPelayan(
         query(collection(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'pendaftaran'), where('kodSekolah', '==', kodSekolah))
       )
       const bibMap = {}
@@ -162,11 +163,11 @@ export default function MuatTurunSijil() {
     setZippingSemua(true)
     setProgSemua({ done: 0, total: 0 })
     try {
-      const atletSnap = await getDocs(collection(db, 'tenants', schoolId, 'atlet'))
+      const atletSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'atlet'))
       const atletAll = atletSnap.docs.map(d => ({ noKP: d.id, nama: d.data().nama || d.id }))
 
       // Ambil bibMap dari pendaftaran
-      const pendSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'pendaftaran'))
+      const pendSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'pendaftaran'))
       const bibMap = {}
       pendSnap.docs.forEach(d => { bibMap[d.id] = d.data().noBib || '' })
 

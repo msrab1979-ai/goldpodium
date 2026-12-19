@@ -25,7 +25,8 @@ doc `tetapan/pendaftaran` → wajib KP). Cara: Admin → Tetapan → Pendaftaran
    Ujian `test-baca-pelayan-e2e.mjs` 15/15 (emulator + disableNetwork). Belum: uji browser.
    Admin (94fb3f1): halaman yang menulis/padam/eksport (StartList, HealthCheck, ResetSistem, Backup, Rekod,
    SekolahSetup, AcaraSetup, UserManagement+kodAksesIndex, dll) = getDocsPelayan. Paparan sahaja (AnalisaPingat
-   dll ditukar juga; CetakKeputusan/BukuKejohanan/MuatTurunSijil/AnalisisPendaftaran/LaporanCetakan BELUM).
+   dll) + 5 halaman paparan (CetakKeputusan, BukuKejohanan, MuatTurunSijil, AnalisisPendaftaran, LaporanCetakan)
+   juga ditukar — SEMUA halaman admin kini getDocsPelayan (MedalTally/SemakAcaraSihat/SusunJadual/dll: belum).
    JANGAN guna `getDocs` biasa untuk bacaan yang menentukan tulis — guna `getDocsPelayan`.
 2. ~~B4/B5 BIB~~ SIAP 2026-12-19 — lihat seksyen "BIB Unik + Atomik" di bawah.
 3. F5 pilot ID murid tanpa KP (1 sekolah rumah sukan → 1 daerah).

@@ -11,9 +11,10 @@
 
 import { useState, useEffect, useRef } from 'react'
 import {
-  collection, getDocs, getDoc, doc, query, where,
+  collection, getDoc, doc, query, where,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { noAcaraPapar } from '../../utils/acaraPaparUtils'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
@@ -133,7 +134,7 @@ export default function CetakKeputusan() {
       try {
         const [cfgSnap, kejSnap] = await Promise.all([
           getDoc(doc(db, 'tenants', schoolId, 'tetapan', 'home')),
-          getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan']))),
+          getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan']))),
         ])
         const cfgData = cfgSnap.exists() ? cfgSnap.data() : {}
         setCfg(cfgData)
@@ -151,10 +152,10 @@ export default function CetakKeputusan() {
 
         // Acara (jadual GP tersimpan atas doc acara: tarikhAcara/masa/lokasi)
         const [acaraSnap, rekodSnap, tuntSnap, sekolahSnap] = await Promise.all([
-          getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kej.id, 'acara')),
-          getDocs(query(collection(db, 'tenants', schoolId, 'rekod'), where('statusRekod', '==', 'aktif'))),
-          getDocs(query(collection(db, 'tenants', schoolId, 'rekod'), where('kejohananId', '==', kej.id))).catch(() => ({ docs: [] })),
-          getDocs(collection(db, 'tenants', schoolId, 'sekolah')).catch(() => ({ docs: [] })),
+          getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kej.id, 'acara')),
+          getDocsPelayan(query(collection(db, 'tenants', schoolId, 'rekod'), where('statusRekod', '==', 'aktif'))),
+          getDocsPelayan(query(collection(db, 'tenants', schoolId, 'rekod'), where('kejohananId', '==', kej.id))).catch(() => ({ docs: [] })),
+          getDocsPelayan(collection(db, 'tenants', schoolId, 'sekolah')).catch(() => ({ docs: [] })),
         ])
 
         // Sekolah map dari koleksi sekolah (namaSekolah rasmi)
@@ -219,8 +220,8 @@ export default function CetakKeputusan() {
           acaraIds.map(async aId => {
             // dua field disemak sebab doc lama guna acaraId, baru guna aceraId
             const [s1, s2] = await Promise.all([
-              getDocs(query(heatCol, where('aceraId', '==', aId))),
-              getDocs(query(heatCol, where('acaraId', '==', aId))),
+              getDocsPelayan(query(heatCol, where('aceraId', '==', aId))),
+              getDocsPelayan(query(heatCol, where('acaraId', '==', aId))),
             ])
             const seen = new Set()
             // Simpan SEMUA heat (termasuk belum ada keputusan) — papar label "Belum ada keputusan"
@@ -255,8 +256,8 @@ export default function CetakKeputusan() {
       const results = await Promise.allSettled(
         acaraIds.map(async aId => {
           const [s1, s2] = await Promise.all([
-            getDocs(query(heatCol, where('aceraId', '==', aId))),
-            getDocs(query(heatCol, where('acaraId', '==', aId))),
+            getDocsPelayan(query(heatCol, where('aceraId', '==', aId))),
+            getDocsPelayan(query(heatCol, where('acaraId', '==', aId))),
           ])
           const seen = new Set()
           const heats = [...s1.docs, ...s2.docs]

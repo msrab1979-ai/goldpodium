@@ -13,8 +13,9 @@
  */
 
 import { useState, useEffect, useCallback } from 'react'
-import { collection, getDocs, doc, getDoc, query, orderBy } from 'firebase/firestore'
+import { collection, doc, getDoc, query, orderBy } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import jsPDF from 'jspdf'
@@ -315,8 +316,8 @@ export default function LaporanCetakan() {
     setMuatTurun(true)
     try {
       const [aSnap, atsSnap, kejSnap, tenantSnap] = await Promise.all([
-        getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'), orderBy('nama'))),
-        getDocs(collection(db, 'tenants', schoolId, 'atlet')),
+        getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'), orderBy('nama'))),
+        getDocsPelayan(collection(db, 'tenants', schoolId, 'atlet')),
         getDoc(doc(db, 'tenants', schoolId, 'kejohanan', kejId)),
         getDoc(doc(db, 'tenants', schoolId)),
       ])
@@ -331,7 +332,7 @@ export default function LaporanCetakan() {
       setAtletMap(map)
 
       // Muat semua heat — 1 query (flat collection)
-      const heatSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'))
+      const heatSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'))
       const hMap = {}
       heatSnap.docs.forEach(d => {
         const h = { id: d.id, ...d.data() }

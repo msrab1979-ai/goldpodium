@@ -18,9 +18,10 @@
 
 import { useState, useEffect } from 'react'
 import {
-  collection, getDocs, getDocsFromServer, getDoc, setDoc, doc, query, where, orderBy, serverTimestamp,
+  collection, getDocsFromServer, getDoc, setDoc, doc, query, where, orderBy, serverTimestamp,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import { buangLajurBib } from '../../utils/startListPdfUtils'
@@ -168,7 +169,7 @@ export default function BukuKejohanan() {
 
       // 2. Kejohanan aktif
       setProgress('Memuatkan data kejohanan…')
-      const kejSnap = await getDocs(query(
+      const kejSnap = await getDocsPelayan(query(
         collection(db, 'tenants', schoolId, 'kejohanan'),
         where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])
       ))
@@ -184,7 +185,7 @@ export default function BukuKejohanan() {
 
       // 3. Sekolah (derive dari atlet)
       setProgress('Memuatkan senarai sekolah…')
-      const sklSnap  = await getDocs(collection(db, 'tenants', schoolId, 'atlet'))
+      const sklSnap  = await getDocsPelayan(collection(db, 'tenants', schoolId, 'atlet'))
       const sklMap = {}
       sklSnap.docs.forEach(d => {
         const k = d.data().kodSekolah
@@ -195,7 +196,7 @@ export default function BukuKejohanan() {
 
       // 4. Jadual acara
       setProgress('Memuatkan jadual acara…')
-      const jadualSnap = await getDocs(
+      const jadualSnap = await getDocsPelayan(
         query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'jadual'), orderBy('tarikhAcara'), orderBy('masaMula'))
       )
       const jadualList = jadualSnap.docs
@@ -204,7 +205,7 @@ export default function BukuKejohanan() {
 
       // 5. Semua acara dalam kejohanan
       setProgress('Memuatkan senarai acara…')
-      const acaraSnap = await getDocs(
+      const acaraSnap = await getDocsPelayan(
         query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'), orderBy('noAcara'))
       )
       const acaraList = acaraSnap.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -214,7 +215,7 @@ export default function BukuKejohanan() {
       setProgress('Memuatkan keputusan rasmi…')
       const heatResults = await Promise.all(
         acaraList.map(async a => {
-          const hSnap = await getDocs(
+          const hSnap = await getDocsPelayan(
             query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'), where('aceraId', '==', a.id))
           )
           const heats = hSnap.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -235,7 +236,7 @@ export default function BukuKejohanan() {
 
       // 7. Rekod semasa
       setProgress('Memuatkan rekod semasa…')
-      const rekodSnap = await getDocs(
+      const rekodSnap = await getDocsPelayan(
         query(collection(db, 'tenants', schoolId, 'rekod'), where('statusRekod', '==', 'aktif'))
       )
       const rekodList = rekodSnap.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -286,17 +287,17 @@ export default function BukuKejohanan() {
       })
 
       // 10. Kategori
-      const katSnap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'kategori'), orderBy('urutan')))
+      const katSnap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'kategori'), orderBy('urutan')))
       const katList = katSnap.docs.map(d => ({ id: d.id, ...d.data() }))
 
       // 11. Pendaftaran
       setProgress('Memuatkan data pendaftaran…')
-      const daftarSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran'))
+      const daftarSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran'))
       const pendaftaranDocs = daftarSnap.docs.map(d => d.data())
 
       // 12. Medal Tally
       setProgress('Memuatkan medal tally…')
-      const tallySnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'medal_tally'))
+      const tallySnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'medal_tally'))
       const medalTallyDocs = tallySnap.docs.map(d => ({ id: d.id, ...d.data() }))
         .filter(t => (t.emas || 0) > 0 || (t.perak || 0) > 0 || (t.gangsa || 0) > 0)
 
