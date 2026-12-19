@@ -80,7 +80,7 @@ async function main() {
   await ok('admin A tulis pinPP', assertSucceeds(admin(env, 'adminA').doc('tenants/skl_A/pinPP/SKA02').set({ pinHash: HASH })))
   await ok('admin B baca pinPP tenant A → DITOLAK', assertFails(admin(env, 'adminB').doc('tenants/skl_A/pinPP/SKA01').get()))
   await ok('admin B tulis pinPP tenant A → DITOLAK', assertFails(admin(env, 'adminB').doc('tenants/skl_A/pinPP/SKA01').set({ pinHash: 'b' })))
-  await ok('superadmin tulis pinPP', assertSucceeds(admin(env, 'super').doc('tenants/skl_A/pinPP/SKA01').set({ pinHash: HASH })))
+  await ok('superadmin tulis pinPP', assertSucceeds(env.authenticatedContext('super', { email: 'msrab1979@gmail.com', firebase: { sign_in_provider: 'password' } }).firestore().doc('tenants/skl_A/pinPP/SKA01').set({ pinHash: HASH })))
   await ok('admin batch: sekolah + pinPP serentak', assertSucceeds((async () => {
     const db = admin(env, 'adminA'); const b = db.batch()
     b.set(db.doc('tenants/skl_A/sekolah/SKA09'), { namaSekolah: 'Baru', pinHash: HASH })

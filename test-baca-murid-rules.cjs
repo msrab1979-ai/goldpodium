@@ -62,7 +62,7 @@ async function ujian() {
   const ppA    = testEnv.authenticatedContext('pp_A', { firebase: { sign_in_provider: 'anonymous' } }).firestore()
   const pcA    = testEnv.authenticatedContext('pc_A', { firebase: { sign_in_provider: 'anonymous' } }).firestore()
   const adminA = testEnv.authenticatedContext('admin_A').firestore()
-  const superA = testEnv.authenticatedContext('superadmin_1').firestore()
+  const superA = testEnv.authenticatedContext('superadmin_1', { email: 'msrab1979@gmail.com', firebase: { sign_in_provider: 'password' } }).firestore()
   const A = 'tenants/skl_A', B = 'tenants/skl_B'
 
   console.log('\n— Awam (tanpa log masuk): data murid DITUTUP —')

@@ -77,7 +77,7 @@ async function main() {
     admin(env, 'adminA').doc('tenants/skl_A/kodAkses/BARU').set({ userDocId: 'x' }),
     admin(env, 'adminA').collection('tenants/skl_A/kodAkses').get()])))
   await ok('admin B tulis kodAkses tenant A → DITOLAK', assertFails(admin(env, 'adminB').doc('tenants/skl_A/kodAkses/X').set({ userDocId: 'x' })))
-  await ok('superadmin tulis kodAkses', assertSucceeds(admin(env, 'super').doc('tenants/skl_A/kodAkses/S').set({ userDocId: 'x' })))
+  await ok('superadmin tulis kodAkses', assertSucceeds(env.authenticatedContext('super', { email: 'msrab1979@gmail.com', firebase: { sign_in_provider: 'password' } }).firestore().doc('tenants/skl_A/kodAkses/S').set({ userDocId: 'x' })))
 
   console.log('\n── Fasa A: tulis users admin sahaja ──')
   await ok('sesi PP tukar pinHash pencatat → DITOLAK (lubang lama)', assertFails(anon(env, 'pp1').doc('tenants/skl_A/users/pcat_A').update({ pinHash: 'b'.repeat(64) })))

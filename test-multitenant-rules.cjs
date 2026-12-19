@@ -149,7 +149,7 @@ async function tests() {
   // Test 4: Admins
   const adminA   = testEnv.authenticatedContext('admin_A')
   const adminB   = testEnv.authenticatedContext('admin_B')
-  const superAdm = testEnv.authenticatedContext('superadmin_1')
+  const superAdm = testEnv.authenticatedContext('superadmin_1', { email: 'msrab1979@gmail.com', firebase: { sign_in_provider: 'password' } })
   const adminADb = adminA.firestore()
   const adminBDb = adminB.firestore()
   const superDb  = superAdm.firestore()
@@ -208,6 +208,37 @@ async function tests() {
   // Aliran SAH selepas lock tamat — checkRateLimit reset kaunter
   await trySucceed('SAH: reset kaunter selepas lock TAMAT (checkRateLimit)',
     pub.doc('login_attempts/pencatat_skl_A_EXPIRED').set({ attempts: 0, lockedUntil: null }, { merge: true }))
+
+  // ─── Kunci superadmin pada emel ──────────────────────────────────────────
+  console.log('\n--- Kunci superadmin pada emel ---')
+  const SA_TOKEN = { email: 'msrab1979@gmail.com', firebase: { sign_in_provider: 'password' } }
+  const anonCuba = testEnv.authenticatedContext('anon_cuba_sa', { firebase: { sign_in_provider: 'anonymous' } }).firestore()
+  await tryFail('SERANG: anon cipta users/{uid} role superadmin DITOLAK',
+    anonCuba.doc('users/anon_cuba_sa').set({ role: 'superadmin', isAktif: true }))
+  const emelLain = testEnv.authenticatedContext('emel_lain', { email: 'penyerang@gmail.com', firebase: { sign_in_provider: 'password' } }).firestore()
+  await tryFail('SERANG: akaun emel lain cipta doc superadmin DITOLAK',
+    emelLain.doc('users/emel_lain').set({ role: 'superadmin', isAktif: true }))
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc('users/sa_palsu').set({ role: 'superadmin', isAktif: true })
+  })
+  const saPalsu = testEnv.authenticatedContext('sa_palsu', { email: 'penyerang@gmail.com', firebase: { sign_in_provider: 'password' } }).firestore()
+  await tryFail('SERANG: doc superadmin sedia ada tapi emel lain → tulis tenant DITOLAK',
+    saPalsu.doc('tenants/skl_A/sekolah/HACK').set({ x: 1 }))
+  await tryFail('SERANG: doc superadmin emel lain → baca atlet DITOLAK',
+    saPalsu.doc('tenants/skl_A/atlet/x').get())
+  const adminNaik = testEnv.authenticatedContext('admin_A').firestore()
+  await tryFail('SERANG: admin tenant naikkan role sendiri ke superadmin DITOLAK',
+    adminNaik.doc('users/admin_A').update({ role: 'superadmin' }))
+  const saAnonEmel = testEnv.authenticatedContext('superadmin_1', { email: 'msrab1979@gmail.com', firebase: { sign_in_provider: 'anonymous' } }).firestore()
+  await tryFail('SERANG: emel betul tapi provider bukan kata laluan DITOLAK',
+    saAnonEmel.doc('tenants/skl_A/sekolah/HACK2').set({ x: 1 }))
+  const saSah = testEnv.authenticatedContext('superadmin_1', SA_TOKEN).firestore()
+  await trySucceed('SAH: superadmin emel betul tulis tenant',
+    saSah.doc('tenants/skl_A/sekolah/SA_OK').set({ x: 1 }))
+  const saBaru = testEnv.authenticatedContext('sa_baru', SA_TOKEN).firestore()
+  await trySucceed('SAH: emel superadmin tuntut doc kali pertama',
+    saBaru.doc('users/sa_baru').set({ role: 'superadmin', isAktif: true }))
+
 }
 
 async function main() {

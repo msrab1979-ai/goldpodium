@@ -15,8 +15,16 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
+    // Superadmin DIKUNCI pada satu emel (log masuk emel + kata laluan). Doc users dengan
+    // role 'superadmin' dari akaun lain (anon, admin tenant, akaun emel lain) TIDAK diiktiraf.
+    function isEmelSuperadmin() {
+      return isAuth()
+        && request.auth.token.get('email', '') == 'msrab1979@gmail.com'
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'password';
+    }
+
     function isSuperadmin() {
-      return isAuth() && userExists() && userDoc().data.role == 'superadmin';
+      return isEmelSuperadmin() && userExists() && userDoc().data.role == 'superadmin';
     }
 
     function isAdmin() {
@@ -57,7 +65,7 @@ service cloud.firestore {
     // Superadmin + admin sekolah + guru (baca sahaja untuk laporan admin)
     function canReadSchool(schoolId) {
       return isAuth() && userExists() && (
-        userDoc().data.role == 'superadmin'
+        (userDoc().data.role == 'superadmin' && isEmelSuperadmin())
         || ((userDoc().data.role == 'admin' || userDoc().data.role == 'teacher') && userDoc().data.schoolId == schoolId)
       );
     }
@@ -88,8 +96,11 @@ service cloud.firestore {
       allow read: if isAuth() && (request.auth.uid == uid || isSuperadmin() || isAdmin());
       allow list: if isSuperadmin() || isAdmin();
       allow write: if isSuperadmin()
-        || (isAdmin() && resource != null && userDoc().data.schoolId == resource.data.schoolId);
-      allow create: if isAuth()
+        || (isAdmin() && resource != null && userDoc().data.schoolId == resource.data.schoolId
+            && (request.resource == null || request.resource.data.get('role', '') != 'superadmin'));
+      // Tuntut superadmin kali pertama — HANYA emel superadmin (dulu sesiapa yang log masuk,
+      // termasuk sesi anon PP, boleh cipta doc role 'superadmin' untuk diri sendiri).
+      allow create: if isEmelSuperadmin()
         && request.auth.uid == uid
         && request.resource.data.role == 'superadmin'
         && !userExists();
