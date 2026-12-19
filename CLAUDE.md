@@ -4,9 +4,14 @@
 **Siap + deployed hari ini:** ID murid tanpa KP F0→F3 (6358319) · F1 rules PDPA (4786deb) ·
 Superadmin Edit Maklumat sekolah (84ed710). Butiran: `KAJIAN-ID-MURID.md` §8–§12 + seksyen bawah.
 **Disahkan user live:** Edit Maklumat (84ed710) — LULUS.
-**Menunggu user:** uji live F1 + F3 di tenant ujian **SK Sultan Ismail** (dicipta SEBELUM F3 → tiada
-doc `tetapan/pendaftaran` → wajib KP). Cara: Admin → Tetapan → Pendaftaran Murid → matikan suis No KP
-→ uji campuran murid KP + murid ID: PP daftar → acara → heat → pencatat keputusan → final → pingat → awam.
+**Pilot live F1 + F3 LULUS (2026-12-19, Claude via superadmin impersonation, tenant `hipersis`
+skl_1797486908775):** suis No KP dimatikan (`pakaiNoKP:false` auto-simpan) · PP MERAH tambah murid ID
+(MERAH-0001, tarikhLahir 2015-07-01 anggaran, tiada noKP, BIB MRH001 kaunter) · Pilih Acara #101 (hanya
+acara layak) · murid KP sedia ada `ali` (BIRU) daftar #101 · Jana Heat (Preview → Simpan) 101-F1 tanpa
+noKP/atletId/tarikhLahir · pencatat isi masa (kelas dipapar, BIB disorok) → SIMPAN & HANTAR → emas MERAH,
+perak BIRU, mata ikut BIB · halaman awam: keputusan + pingat, TIADA KP/ID. Data ujian DIBIARKAN dalam
+tenant hipersis (murid ujian, pendaftaran, heat rasmi, pingat, tuntutan rekod RBK) — padam bila perlu.
+Skrin luar talian diuji (emulator dimatikan → mesej + Cuba Lagi → pulih). Uji login PIN live: MENUNGGU USER.
 **Seterusnya (cadangan susunan):**
 1. ~~Bug StartList pencatat "Tiada acara."~~ SIASAT 2026-12-19: BUKAN bug live — artifak EMULATOR.
    Emulator Firestore = HTTP/1.1 long-poll; Chrome had 6 sambungan/host. Tab pencatat lain (listener
