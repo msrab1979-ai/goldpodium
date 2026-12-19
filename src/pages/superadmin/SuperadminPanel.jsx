@@ -8,6 +8,50 @@ import { useNavigate } from 'react-router-dom'
 import TabAkaun from './TabAkaun'
 import { setViewPortal, clearViewPortal } from '../../hooks/useSchoolId'
 
+// ── Padam data tenant — senarai subkoleksi KONGSI (Hard Delete + Padam) ─────────
+// Firestore tidak auto-padam subkoleksi. Batch dihadkan 500 tulisan → padam berpecah.
+// `sessions` tidak disenaraikan: hanya pemilik sesi boleh baca (luput sendiri via TTL).
+const SUBKOL_TENANT = ['kejohanan', 'atlet', 'sekolah', 'pinPP', 'kodAkses', 'rekod', 'rekod_sejarah',
+  'users', 'login_attempts', 'pendaftaran_counter', 'tetapan', '_private', 'kategori']
+
+// Koleksi tanpa rules (default deny) tidak boleh dibaca superadmin — dan klien pun tidak boleh
+// menulisnya, jadi tiada data untuk dipadam. Dulu satu koleksi begini menggagalkan Hard Delete.
+const ditolakRules = e => e?.code === 'permission-denied'
+const SUBKOL_KEJ = ['acara', 'heat', 'pendaftaran', 'jadual', 'jadualKhas', 'jadual_khas', 'kategori', 'tetapan',
+  'pengesahan', 'medal_tally', 'mata_olahragawan']
+
+async function padamDocs(refs) {
+  for (let i = 0; i < refs.length; i += 450) {
+    const b = writeBatch(db)
+    refs.slice(i, i + 450).forEach(r => b.delete(r))
+    await b.commit()
+  }
+}
+
+async function padamKoleksi(...path) {
+  const snap = await getDocsPelayan(collection(db, ...path))
+  await padamDocs(snap.docs.map(d => d.ref))
+  return snap
+}
+
+// toleran=true: subkoleksi gagal dilangkau (log) — perangai asal laluan "Padam"
+async function padamDataTenant(sid, toleran = false) {
+  for (const col of SUBKOL_TENANT) {
+    try {
+      const snap = await getDocsPelayan(collection(db, 'tenants', sid, col))
+      if (col === 'kejohanan') {
+        for (const kd of snap.docs) {
+          for (const sk of SUBKOL_KEJ) {
+            try { await padamKoleksi('tenants', sid, 'kejohanan', kd.id, sk) }
+            catch (e) { if (!toleran && !ditolakRules(e)) throw e; console.warn(`Skip kejohanan/${kd.id}/${sk}:`, e?.message) }
+          }
+        }
+      }
+      await padamDocs(snap.docs.map(d => d.ref))
+    } catch (e) { if (!toleran && !ditolakRules(e)) throw e; console.warn(`Skip subcol ${col}:`, e?.message) }
+  }
+}
+
 // ── Modal Data & Reset ────────────────────────────────────────────────────────
 
 function ModalDataReset({ sekolah, onTutup, onSelesai }) {
@@ -23,27 +67,7 @@ function ModalDataReset({ sekolah, onTutup, onSelesai }) {
   async function jalanHardDelete() {
     setSedang(true); setRalat('')
     try {
-      const subcols = ['kejohanan', 'atlet', 'sekolah', 'rekod', 'rekod_sejarah',
-                       'users', 'login_attempts', 'tetapan', '_private', 'kategori']
-      for (const col of subcols) {
-        const snap = await getDocsPelayan(collection(db, 'tenants', sid, col))
-        if (snap.empty) continue
-        // Padam subcollection dalam kejohanan juga
-        if (col === 'kejohanan') {
-          for (const kd of snap.docs) {
-            const subKej = ['acara', 'heat', 'pendaftaran', 'jadual', 'kategori', 'tetapan', 'pengesahan', 'medal_tally', 'jadual_khas']
-            for (const sk of subKej) {
-              const skSnap = await getDocsPelayan(collection(db, 'tenants', sid, 'kejohanan', kd.id, sk))
-              const b2 = writeBatch(db)
-              skSnap.docs.forEach(d => b2.delete(d.ref))
-              if (!skSnap.empty) await b2.commit()
-            }
-          }
-        }
-        const batch = writeBatch(db)
-        snap.docs.forEach(d => batch.delete(d.ref))
-        await batch.commit()
-      }
+      await padamDataTenant(sid)
       await deleteDoc(doc(db, 'tenants', sid))
       if (sekolah.slug) await deleteDoc(doc(db, 'slugIndex', sekolah.slug)).catch(() => {})
       setSelesai('hard')
@@ -59,22 +83,13 @@ function ModalDataReset({ sekolah, onTutup, onSelesai }) {
     setSedang(true); setRalat('')
     try {
       // Padam atlet
-      const atletSnap = await getDocsPelayan(collection(db, 'tenants', sid, 'atlet'))
-      if (!atletSnap.empty) {
-        const b = writeBatch(db)
-        atletSnap.docs.forEach(d => b.delete(d.ref))
-        await b.commit()
-      }
+      await padamKoleksi('tenants', sid, 'atlet')
 
-      // Padam pendaftaran + heat dalam setiap kejohanan
+      // Padam pendaftaran + heat + pingat/mata (dikira dari heat — tanpa heat jadi pingat yatim)
       const kejSnap = await getDocsPelayan(collection(db, 'tenants', sid, 'kejohanan'))
       for (const kd of kejSnap.docs) {
-        for (const subCol of ['pendaftaran', 'heat']) {
-          const subSnap = await getDocsPelayan(collection(db, 'tenants', sid, 'kejohanan', kd.id, subCol))
-          if (subSnap.empty) continue
-          const b = writeBatch(db)
-          subSnap.docs.forEach(d => b.delete(d.ref))
-          await b.commit()
+        for (const subCol of ['pendaftaran', 'heat', 'medal_tally', 'mata_olahragawan']) {
+          await padamKoleksi('tenants', sid, 'kejohanan', kd.id, subCol)
         }
         // Reset status kejohanan ke persediaan supaya boleh guna semula
         await updateDoc(doc(db, 'tenants', sid, 'kejohanan', kd.id), {
@@ -133,7 +148,7 @@ function ModalDataReset({ sekolah, onTutup, onSelesai }) {
                 <button onClick={() => setMod('soft')}
                   className="w-full text-left border-2 border-amber-200 bg-amber-50 rounded-xl px-4 py-3 hover:border-amber-400 transition-colors">
                   <p className="text-sm font-bold text-amber-800">♻️ Soft Reset — Reset Data Murid</p>
-                  <p className="text-xs text-amber-700 mt-1">Padam: atlet, pendaftaran, heat/keputusan</p>
+                  <p className="text-xs text-amber-700 mt-1">Padam: atlet, pendaftaran, heat/keputusan, pingat &amp; mata</p>
                   <p className="text-xs text-green-700 mt-0.5">Simpan: acara, kategori, rekod, tetapan</p>
                 </button>
                 <button onClick={() => setMod('hard')}
@@ -152,7 +167,7 @@ function ModalDataReset({ sekolah, onTutup, onSelesai }) {
                 <p className={`text-xs mt-1 ${mod === 'hard' ? 'text-red-600' : 'text-amber-700'}`}>
                   {mod === 'hard'
                     ? 'SEMUA data akan dipadam secara kekal.'
-                    : 'Atlet, pendaftaran dan heat akan dipadam. Acara/kategori/rekod dikekalkan.'}
+                    : 'Atlet, pendaftaran, heat, pingat dan mata akan dipadam. Acara/kategori/rekod dikekalkan.'}
                 </p>
               </div>
 
@@ -908,30 +923,7 @@ export default function SuperadminPanel() {
       } catch { /* bukan kritikal */ }
 
       // Padam subcollection utama (Firestore tidak auto-delete subcollection)
-      const subcols = ['kejohanan', 'atlet', 'sekolah', 'rekod', 'rekod_sejarah', 'users', 'login_attempts', 'tetapan', '_private', 'kategori']
-      for (const col of subcols) {
-        try {
-          const snap = await getDocsPelayan(collection(db, 'tenants', sid, col))
-          if (col === 'kejohanan') {
-            for (const kd of snap.docs) {
-              const subKej = ['acara', 'heat', 'pendaftaran', 'jadual', 'kategori', 'tetapan', 'pengesahan', 'medal_tally', 'jadual_khas']
-              for (const sk of subKej) {
-                try {
-                  const skSnap = await getDocsPelayan(collection(db, 'tenants', sid, 'kejohanan', kd.id, sk))
-                  if (!skSnap.empty) {
-                    const b2 = writeBatch(db)
-                    skSnap.docs.forEach(d => b2.delete(d.ref))
-                    await b2.commit()
-                  }
-                } catch (skErr) { console.warn(`Skip kejohanan/${kd.id}/${sk}:`, skErr?.message) }
-              }
-            }
-          }
-          const batch = writeBatch(db)
-          snap.docs.forEach(d => batch.delete(d.ref))
-          if (snap.docs.length > 0) await batch.commit()
-        } catch (colErr) { console.warn(`Skip subcol ${col}:`, colErr?.message) }
-      }
+      await padamDataTenant(sid, true)
       await deleteDoc(doc(db, 'tenants', sid))
       if (s.slug) await deleteDoc(doc(db, 'slugIndex', s.slug)).catch(() => {})
       setSekolah(list => list.filter(x => x.id !== sid))

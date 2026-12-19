@@ -67,6 +67,17 @@ pinHash / cipta pencatat palsu → kini `isSuperadmin() || isAdminOfSchool()` sa
   Skrip migrasi diuji emulator (dry run, tulis, sahkan, idempoten).
 - PP: lihat "PIN PP — pinPP" di bawah.
 
+## Pilot Fasa B (emulator, 2026-12-19) — LULUS
+Rules Fasa B sebenar + dev server: PP PIN salah ditolak / betul masuk · pemulihan sesi PP (token dibuang
+→ UID anon baharu, rules terima pinHash gp_session) · sesi PP dipulihkan boleh tulis atlet · Lupa PIN
+modal arahan · pencatat PIN salah/betul · admin Reset PIN → PIN lama ditolak, baharu masuk · Tambah
+Sekolah → pinPP dicipta, doc sekolah TIADA pinHash, PP log masuk · Hard Delete tenant 620 atlet.
+Dibaiki semasa pilot (SuperadminPanel): padam tenant (Hard Delete / Padam / Soft Reset) dulu satu batch
+>500 tulisan GAGAL + subkoleksi tertinggal (pinPP, kodAkses, pendaftaran_counter, jadualKhas,
+mata_olahragawan); Soft Reset kini padam medal_tally + mata_olahragawan juga. Koleksi tanpa rules
+(cth tenants/*/login_attempts) dulu menggagalkan Hard Delete live → kini dilangkau (`ditolakRules`).
+Nota automasi: klik/taip ke medan input tab Claude kadang tidak sampai — guna `form_input` + klik via JS.
+
 ## PIN PP — doc peribadi `pinPP/{kod}` (Fasa A deployed 2026-12-19, 0a7fc52 + 4d6c682)
 Lubang ditemui: (1) sesi PP rules HANYA semak kodSekolah wujud — PIN disemak di klien sahaja → sesiapa
 tahu kod sekolah boleh tulis doc sesi PP terus; (2) "Lupa PIN" awam: anon tukar `sekolah.pinHash`
