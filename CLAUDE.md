@@ -16,7 +16,7 @@ doc `tetapan/pendaftaran` → wajib KP). Cara: Admin → Tetapan → Pendaftaran
    StartList kini ada status muat (`muatAcara` memuat/siap/ralat + Cuba Lagi). PENTING: `getDocs`
    luar talian pulang cache KOSONG (bukan ralat) → semak `snap.metadata.fromCache` (dulu "Tiada acara."
    palsu bila internet padang lemah — boleh berlaku di LIVE).
-   **Luar talian SIAP 2026-12-19 (BELUM commit/deploy):** `utils/bacaPelayan.js` — `getDocsPelayan(q)`
+   **Luar talian SIAP + deployed 2026-12-19 (a5bf361):** `utils/bacaPelayan.js` — `getDocsPelayan(q)`
    (getDocsFromServer + mesej Melayu, code `unavailable`) untuk gate/rollback/semakan sebelum tulis;
    `pastiPelayan(snap)` untuk paparan. Gate: validasiPendaftaran (semua), semakBibBertindih, acaraSimpan,
    rollbackPostRasmi imbas medal_tally (luar talian → BALING, bukan langkau contrib), PP tulis (sync nama,
