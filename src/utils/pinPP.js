@@ -5,7 +5,7 @@
 // sesiapa boleh salin. Doc ini baca/tulis admin sahaja; rules sesi PP membandingnya (fasa B).
 //
 // Fasa A: tulis KEDUA-DUA (sekolah.pinHash kekal untuk login lama) — `medanPinSekolah`.
-// Fasa B: migrasi-pin-pp.mjs salin + buang sekolah.pinHash; rules dikunci.
+// Fasa B (deployed 2026-12-19): migrasi-pin-pp.mjs salin + buang sekolah.pinHash; rules dikunci.
 
 import { doc, serverTimestamp } from 'firebase/firestore'
 import { db } from '../firebase/config'
@@ -18,7 +18,8 @@ export function dataPinPP(pinHash) {
   return { pinHash, updatedAt: serverTimestamp() }
 }
 
-// Medan pinHash dalam doc sekolah semasa fasa A (login PP lama masih membacanya)
-export function medanPinSekolah(pinHash) {
-  return { pinHash }
+// Fasa B (2026-12-19): pinHash TIDAK lagi ditulis ke doc sekolah awam — pinPP sahaja.
+// (Fasa A dulu pulang { pinHash } untuk login lama.)
+export function medanPinSekolah() {
+  return {}
 }

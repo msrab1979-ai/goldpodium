@@ -31,8 +31,10 @@ doc `tetapan/pendaftaran` → wajib KP). Cara: Admin → Tetapan → Pendaftaran
    JANGAN guna `getDocs` biasa untuk bacaan yang menentukan tulis — guna `getDocsPelayan`.
 2. ~~B4/B5 BIB~~ SIAP 2026-12-19 — lihat seksyen "BIB Unik + Atomik" di bawah.
 3. F5 pilot ID murid tanpa KP (1 sekolah rumah sukan → 1 daerah).
-4. **Fasa B GABUNGAN (pencatat + PP) MENUNGGU USER** — rules siap dalam `firestore.rules.fasaB` (BUKAN
-   firestore.rules — elak deploy tak sengaja). Lihat "Fasa B Gabungan — Runbook" di bawah.
+4. ~~Fasa B gabungan~~ **DEPLOYED 2026-12-19** (migrasi dijalankan dari tab Chrome superadmin user —
+   SDK gstatic + sesi tab, tiada kata laluan ditaip Claude): indeks kodAkses +3, pinPP 89, rules B live,
+   sekolah.pinHash dibuang (89). Disahkan REST awam: users/pinPP 403, sekolah tiada pinHash, sesi PP tanpa
+   PIN / PIN salah → PERMISSION_DENIED. **Menunggu user:** uji login sebenar pencatat + PP (PIN betul).
 **Alat ujian:** `VITE_USE_EMULATOR=1 npx vite --port 5188` + `firebase emulators:start --only firestore,auth`
 (Java `/opt/homebrew/opt/openjdk/bin`). Skrip seed (scratchpad sesi lama — tulis semula jika hilang):
 tenant `t_e2e` slug `e2e`, 2 sekolah SKA/SKB, 12 murid (6 KP + 6 ID), acara 101/102/103 via
@@ -78,7 +80,7 @@ mana-mana sekolah (emel disemak di klien; emel pun baca awam); (3) `sekolah.pinH
 - `migrasi-pin-pp.mjs`: dry run → `--write` (salin sekolah.pinHash → pinPP; sekolah menang) → selepas rules B:
   `--buang` (buang sekolah.pinHash + `pin` plain lama). Diuji emulator. Ujian `test-pinpp-rules.cjs` 23/23.
 
-## Fasa B Gabungan — Runbook (pencatat + PP) — user mesti hadir, Claude TIDAK taip kata laluan
+## Fasa B Gabungan — Runbook (SELESAI 2026-12-19 — rujukan sahaja)
 1. `! ADMIN_PASSWORD='...' node --import ./register-loader.mjs migrasi-indeks-kodakses.mjs` → `--write`
    → mesti "✅ Semua pengguna berkod ada indeks".
 2. `! ADMIN_PASSWORD='...' node --import ./register-loader.mjs migrasi-pin-pp.mjs` → `--write`

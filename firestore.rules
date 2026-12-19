@@ -135,7 +135,10 @@ service cloud.firestore {
         && (
           // Pengurus: kena ada sekolah doc dengan kodSekolah yang sama
           (request.resource.data.role == 'pengurus'
-            && exists(/databases/$(database)/documents/tenants/$(schoolId)/sekolah/$(request.resource.data.kodSekolah)))
+            && exists(/databases/$(database)/documents/tenants/$(schoolId)/sekolah/$(request.resource.data.kodSekolah))
+            // Fasa B PP: PIN disemak di pelayan terhadap doc peribadi pinPP/{kod}
+            && request.resource.data.pinHash is string
+            && request.resource.data.pinHash == get(/databases/$(database)/documents/tenants/$(schoolId)/pinPP/$(request.resource.data.kodSekolah)).data.pinHash)
           ||
           // Pencatat: sahkan userDocId wujud dalam users collection tenant ini,
           // role user doc == 'pencatat', kodAkses padan, dan user tidak dinyahaktifkan.
@@ -145,7 +148,9 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/tenants/$(schoolId)/users/$(request.resource.data.userDocId))
             && getUserDoc(schoolId, request.resource.data.userDocId).role == 'pencatat'
             && getUserDoc(schoolId, request.resource.data.userDocId).kodAkses == request.resource.data.kodAkses
-            && getUserDoc(schoolId, request.resource.data.userDocId).isAktif != false)
+            && getUserDoc(schoolId, request.resource.data.userDocId).isAktif != false
+            // Fasa B: PIN disemak di pelayan (klien tidak boleh baca pinHash lagi)
+            && request.resource.data.pinHash == getUserDoc(schoolId, request.resource.data.userDocId).pinHash)
         );
       allow update: if false;
     }
@@ -251,21 +256,17 @@ service cloud.firestore {
     match /tenants/{schoolId}/sekolah/{kodSekolah} {
       allow read:  if true;
       allow write: if canWriteTenant(schoolId);
-      // Lupa PIN PP (self-service dari PengurusLogin) — PP belum ada session,
-      // jadi benarkan update TERHAD kepada field PIN sahaja, mesti ada auth (anon).
-      // Nota: pinHash memang public-readable — PIN ialah kawalan lembut, bukan benteng.
-      allow update: if request.auth != null
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['pinHash', 'pin', 'updatedAt'])
-        && request.resource.data.pinHash is string;
+      // Fasa B: PIN PP dalam pinPP/{kod} (admin sahaja). "Lupa PIN" awam (anon tukar pinHash
+      // sekolah mana-mana) DIBUANG — PP hubungi pentadbir.
     }
 
     // ─── Users per-tenant (pencatat records) ──────────────────────────────────
     // Akaun pencatat (kodAkses + pinHash). Tulis: admin/superadmin SAHAJA — dulu canWriteTenant
-    // membenarkan sesi PP/pencatat menukar pinHash pengguna lain. Baca masih awam (login lama);
-    // fasa B menutupnya selepas semua tenant ada indeks kodAkses (lihat di bawah).
+    // membenarkan sesi PP/pencatat menukar pinHash pengguna lain. Baca: admin/superadmin SAHAJA
+    // (fasa B) — login pencatat guna indeks `kodAkses/{KOD}`, PIN disemak rules sesi.
     match /tenants/{schoolId}/users/{uid} {
-      allow read:  if true;
+      // Fasa B: kodAkses + pinHash tidak lagi boleh dibaca awam (login guna indeks kodAkses)
+      allow read:  if isSuperadmin() || isAdminOfSchool(schoolId);
       allow write: if isSuperadmin() || isAdminOfSchool(schoolId);
     }
 
