@@ -41,21 +41,25 @@ async function setup() {
     const db = ctx.firestore()
     // Tenant A
     await db.doc('tenants/skl_A').set({ namaSekolah: 'Sekolah A', slug: 'a', status: 'active' })
-    await db.doc('tenants/skl_A/sekolah/SKA01').set({ namaSekolah: 'SK Alpha', pinHash: 'x' })
-    await db.doc('tenants/skl_A/users/pcat_A').set({ role: 'pencatat', kodAkses: 'CATAT01', isAktif: true })
-    await db.doc('tenants/skl_A/users/pcat_mati').set({ role: 'pencatat', kodAkses: 'MATI01', isAktif: false })
+    await db.doc('tenants/skl_A/sekolah/SKA01').set({ namaSekolah: 'SK Alpha' })
+    await db.doc('tenants/skl_A/pinPP/SKA01').set({ pinHash: 'x' })
+    await db.doc('tenants/skl_A/users/pcat_A').set({ role: 'pencatat', kodAkses: 'CATAT01', isAktif: true, pinHash: 'h' })
+    await db.doc('tenants/skl_A/users/pcat_mati').set({ role: 'pencatat', kodAkses: 'MATI01', isAktif: false, pinHash: 'h' })
     // Tenant B
     await db.doc('tenants/skl_B').set({ namaSekolah: 'Sekolah B', slug: 'b', status: 'active' })
-    await db.doc('tenants/skl_B/sekolah/SKB01').set({ namaSekolah: 'SK Beta', pinHash: 'x' })
-    await db.doc('tenants/skl_B/users/pcat_B').set({ role: 'pencatat', kodAkses: 'CATAT99', isAktif: true })
+    await db.doc('tenants/skl_B/sekolah/SKB01').set({ namaSekolah: 'SK Beta' })
+    await db.doc('tenants/skl_B/pinPP/SKB01').set({ pinHash: 'x' })
+    await db.doc('tenants/skl_B/users/pcat_B').set({ role: 'pencatat', kodAkses: 'CATAT99', isAktif: true, pinHash: 'h' })
   })
 }
 
 const sesiPencatat = (schoolId, userDocId, kodAkses) => ({
-  role: 'pencatat', schoolId, userDocId, kodAkses, createdAt: new Date(), expireAt: new Date(Date.now() + 8 * 3600e3),
+  // pinHash dari gp_session (pulihSesiAnon) — rules fasa B membandingnya dgn users/{userDocId}
+  role: 'pencatat', schoolId, userDocId, kodAkses, pinHash: 'h', createdAt: new Date(), expireAt: new Date(Date.now() + 8 * 3600e3),
 })
 const sesiPengurus = (schoolId, kodSekolah) => ({
-  role: 'pengurus', schoolId, kodSekolah, createdAt: new Date(), expireAt: new Date(Date.now() + 8 * 3600e3),
+  // pinHash dari gp_session (pulihSesiAnon) — rules fasa B membandingnya dgn pinPP/{kodSekolah}
+  role: 'pengurus', schoolId, kodSekolah, pinHash: 'x', createdAt: new Date(), expireAt: new Date(Date.now() + 8 * 3600e3),
 })
 
 // Tulis session doc sebagai anon uid tertentu (meniru writeSessionAnon)

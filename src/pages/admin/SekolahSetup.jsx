@@ -595,7 +595,8 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
           ? await hashPin(form.pin)
           : (dataLama?.pinHash || (await getDoc(refPinPP(schoolId, kodLama))).data()?.pinHash || null)
 
-        const { pin: _drop, ...dataLamaBersih } = dataLama || {}  // buang plain pin lama
+        // buang plain pin lama + pinHash (ditulis semula hanya melalui medanPinSekolah)
+        const { pin: _drop, pinHash: _ph, ...dataLamaBersih } = dataLama || {}
         const batch = writeBatch(db)
         batch.set(doc(db, 'tenants', schoolId, 'sekolah', kodBaru), {
           ...dataLamaBersih,

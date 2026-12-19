@@ -41,14 +41,16 @@ async function setup() {
     // Sekolah A (schoolId = skl_A) — ada admin uid=admin_A
     await db.doc('tenants/skl_A').set({ namaSekolah: 'Sekolah A', slug: 'skl-a', status: 'active' })
     await db.doc('users/admin_A').set({ role: 'admin', schoolId: 'skl_A', isAktif: true })
-    await db.doc('tenants/skl_A/sekolah/KOD_A_001').set({ namaSekolah: 'SK Bunga', pinHash: 'x' })
+    await db.doc('tenants/skl_A/sekolah/KOD_A_001').set({ namaSekolah: 'SK Bunga' })
+    await db.doc('tenants/skl_A/pinPP/KOD_A_001').set({ pinHash: 'x' })
     // Pencatat user doc dalam tenant A — session pencatat disahkan terhadap doc ini
     await db.doc('tenants/skl_A/users/pencatat_doc_A').set({ role: 'pencatat', kodAkses: 'CATAT01', isAktif: true, pinHash: 'x' })
 
     // Sekolah B (schoolId = skl_B)
     await db.doc('tenants/skl_B').set({ namaSekolah: 'Sekolah B', slug: 'skl-b', status: 'active' })
     await db.doc('users/admin_B').set({ role: 'admin', schoolId: 'skl_B', isAktif: true })
-    await db.doc('tenants/skl_B/sekolah/KOD_B_001').set({ namaSekolah: 'SK Melur', pinHash: 'y' })
+    await db.doc('tenants/skl_B/sekolah/KOD_B_001').set({ namaSekolah: 'SK Melur' })
+    await db.doc('tenants/skl_B/pinPP/KOD_B_001').set({ pinHash: 'y' })
 
     // Superadmin
     await db.doc('users/superadmin_1').set({ role: 'superadmin', isAktif: true })
@@ -95,7 +97,7 @@ async function tests() {
   console.log('\n─── Test 2: Anonymous cipta session doc ───')
   await trySucceed('Anon boleh cipta session pengurus SENDIRI (kod wujud)',
     anonDb.doc('tenants/skl_A/sessions/anon_user_1').set({
-      role: 'pengurus', schoolId: 'skl_A', kodSekolah: 'KOD_A_001', createdAt: new Date(),
+      role: 'pengurus', schoolId: 'skl_A', kodSekolah: 'KOD_A_001', pinHash: 'x', createdAt: new Date(),
     }))
   await tryFail('Anon tak boleh cipta session dengan kodSekolah palsu',
     anonDb.doc('tenants/skl_A/sessions/anon_user_1_x').set({
@@ -103,7 +105,7 @@ async function tests() {
     }))
   await tryFail('Anon tak boleh cipta session di path anonUid lain',
     anonDb.doc('tenants/skl_A/sessions/anon_user_2').set({
-      role: 'pengurus', schoolId: 'skl_A', kodSekolah: 'KOD_A_001', createdAt: new Date(),
+      role: 'pengurus', schoolId: 'skl_A', kodSekolah: 'KOD_A_001', pinHash: 'x', createdAt: new Date(),
     }))
   await tryFail('Anon tak boleh update session (immutable)',
     anonDb.doc('tenants/skl_A/sessions/anon_user_1').update({ role: 'admin' }))
@@ -114,7 +116,7 @@ async function tests() {
   const catatOKDb = catatOK.firestore()
   await trySucceed('Pencatat SAH boleh cipta session (userDocId + kodAkses padan)',
     catatOKDb.doc('tenants/skl_A/sessions/anon_catat_ok').set({
-      role: 'pencatat', schoolId: 'skl_A', userDocId: 'pencatat_doc_A', kodAkses: 'CATAT01', createdAt: new Date(),
+      role: 'pencatat', schoolId: 'skl_A', userDocId: 'pencatat_doc_A', kodAkses: 'CATAT01', pinHash: 'x', createdAt: new Date(),
     }))
 
   const catatBad = testEnv.authenticatedContext('anon_catat_bad', { firebase: { sign_in_provider: 'anonymous' } })

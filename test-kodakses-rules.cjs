@@ -16,7 +16,10 @@ const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@fir
 const fs = require('fs')
 
 const RULES_A = fs.readFileSync('firestore.rules', 'utf8')
+// firestore.rules sudah Fasa B (deployed 2026-12-19) → ujian khusus Fasa A dilangkau
+const SUDAH_B = RULES_A.includes('request.resource.data.pinHash == getUserDoc(')
 function janaFasaB(rules) {
+  if (SUDAH_B) return rules
   const a = `    match /tenants/{schoolId}/users/{uid} {
       allow read:  if true;`
   const b = `            && getUserDoc(schoolId, request.resource.data.userDocId).isAktif != false)`
@@ -50,6 +53,7 @@ async function sediakan(projectId, rules) {
     await db.doc('users/super').set({ role: 'superadmin' })
     await db.doc('tenants/skl_A').set({ namaSekolah: 'A', slug: 'a', status: 'active' })
     await db.doc('tenants/skl_A/sekolah/SKA01').set({ namaSekolah: 'SK Alpha' })
+    await db.doc('tenants/skl_A/pinPP/SKA01').set({ pinHash: HASH })
     await db.doc('tenants/skl_A/users/pcat_A').set({ role: 'pencatat', kodAkses: 'CATAT01', pinHash: HASH, isAktif: true })
     await db.doc('tenants/skl_A/kodAkses/CATAT01').set({ userDocId: 'pcat_A', nama: 'P', role: 'pencatat', isAktif: true })
   })
@@ -67,7 +71,7 @@ async function main() {
   await ok('awam GET kodAkses/CATAT01', assertSucceeds(tanpa(env).doc('tenants/skl_A/kodAkses/CATAT01').get()))
   await ok('awam LIST kodAkses → DITOLAK', assertFails(tanpa(env).collection('tenants/skl_A/kodAkses').get()))
   await ok('awam tulis kodAkses → DITOLAK', assertFails(tanpa(env).doc('tenants/skl_A/kodAkses/X').set({ userDocId: 'pcat_A' })))
-  await assertSucceeds(anon(env, 'pp1').doc('tenants/skl_A/sessions/pp1').set({ role: 'pengurus', schoolId: 'skl_A', kodSekolah: 'SKA01', createdAt: new Date(), expireAt: new Date(Date.now() + 3600e3) }))
+  await assertSucceeds(anon(env, 'pp1').doc('tenants/skl_A/sessions/pp1').set({ role: 'pengurus', schoolId: 'skl_A', kodSekolah: 'SKA01', pinHash: HASH, createdAt: new Date(), expireAt: new Date(Date.now() + 3600e3) }))
   await ok('sesi PP tulis kodAkses → DITOLAK', assertFails(anon(env, 'pp1').doc('tenants/skl_A/kodAkses/JAHAT').set({ userDocId: 'pcat_A' })))
   await ok('admin A tulis + list kodAkses tenant A', assertSucceeds(Promise.all([
     admin(env, 'adminA').doc('tenants/skl_A/kodAkses/BARU').set({ userDocId: 'x' }),
@@ -83,9 +87,11 @@ async function main() {
   await ok('sesi pencatat masih boleh tulis data tenant (atlet)', assertSucceeds(anon(env, 'pc1').doc('tenants/skl_A/atlet/a1').set({ nama: 'X' })))
   await ok('admin A tulis users tenant A', assertSucceeds(admin(env, 'adminA').doc('tenants/skl_A/users/pcat_A').update({ nama: 'Baru' })))
   await ok('admin B tulis users tenant A → DITOLAK', assertFails(admin(env, 'adminB').doc('tenants/skl_A/users/pcat_A').update({ nama: 'X' })))
-  await ok('Fasa A: users masih boleh dibaca awam (login lama)', assertSucceeds(tanpa(env).doc('tenants/skl_A/users/pcat_A').get()))
-  await ok('Fasa A: sesi pencatat dengan pinHash (sebarang) diterima', assertSucceeds(anon(env, 'pc2').doc('tenants/skl_A/sessions/pc2').set(sesiPencatat({ pinHash: 'salah' }))))
-  await ok('Fasa A: sesi pencatat TANPA pinHash (klien lama) diterima', assertSucceeds(anon(env, 'pc3').doc('tenants/skl_A/sessions/pc3').set(sesiPencatat())))
+  if (!SUDAH_B) {
+    await ok('Fasa A: users masih boleh dibaca awam (login lama)', assertSucceeds(tanpa(env).doc('tenants/skl_A/users/pcat_A').get()))
+    await ok('Fasa A: sesi pencatat dengan pinHash (sebarang) diterima', assertSucceeds(anon(env, 'pc2').doc('tenants/skl_A/sessions/pc2').set(sesiPencatat({ pinHash: 'salah' }))))
+    await ok('Fasa A: sesi pencatat TANPA pinHash (klien lama) diterima', assertSucceeds(anon(env, 'pc3').doc('tenants/skl_A/sessions/pc3').set(sesiPencatat())))
+  }
   await env.cleanup()
 
   // ── FASA B ───────────────────────────────────────────────────────────────
@@ -99,7 +105,7 @@ async function main() {
   await ok('sesi pencatat pinHash BETUL → LULUS', assertSucceeds(anon(env, 'b1').doc('tenants/skl_A/sessions/b1').set(sesiPencatat({ pinHash: HASH }))))
   await ok('sesi pencatat pinHash SALAH → DITOLAK', assertFails(anon(env, 'b2').doc('tenants/skl_A/sessions/b2').set(sesiPencatat({ pinHash: 'b'.repeat(64) }))))
   await ok('sesi pencatat TANPA pinHash → DITOLAK', assertFails(anon(env, 'b3').doc('tenants/skl_A/sessions/b3').set(sesiPencatat())))
-  await ok('sesi PP tidak terjejas', assertSucceeds(anon(env, 'b4').doc('tenants/skl_A/sessions/b4').set({ role: 'pengurus', schoolId: 'skl_A', kodSekolah: 'SKA01', createdAt: new Date(), expireAt: new Date(Date.now() + 3600e3) })))
+  await ok('sesi PP tidak terjejas', assertSucceeds(anon(env, 'b4').doc('tenants/skl_A/sessions/b4').set({ role: 'pengurus', schoolId: 'skl_A', kodSekolah: 'SKA01', pinHash: HASH, createdAt: new Date(), expireAt: new Date(Date.now() + 3600e3) })))
   await ok('sesi pencatat sah boleh tulis data', assertSucceeds(anon(env, 'b1').doc('tenants/skl_A/atlet/a2').set({ nama: 'Y' })))
   await env.cleanup()
 

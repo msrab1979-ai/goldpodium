@@ -22,12 +22,15 @@ doc `tetapan/pendaftaran` → wajib KP). Cara: Admin → Tetapan → Pendaftaran
    rollbackPostRasmi imbas medal_tally (luar talian → BALING, bukan langkau contrib), PP tulis (sync nama,
    BIB, GATE 8 inline, padam semua), pencatat Jana Final (padam heat lama). Paparan + Cuba Lagi: pencatat
    InputKeputusan / Dashboard / CetakanHadiah, CetakAcara, PP Dashboard (fetchAll/refresh), Sijil PP.
-   Ujian `test-baca-pelayan-e2e.mjs` 13/13 (emulator + disableNetwork). Belum: halaman admin lain, uji browser.
+   Ujian `test-baca-pelayan-e2e.mjs` 15/15 (emulator + disableNetwork). Belum: uji browser.
+   Admin (94fb3f1): halaman yang menulis/padam/eksport (StartList, HealthCheck, ResetSistem, Backup, Rekod,
+   SekolahSetup, AcaraSetup, UserManagement+kodAksesIndex, dll) = getDocsPelayan. Paparan sahaja (AnalisaPingat
+   dll ditukar juga; CetakKeputusan/BukuKejohanan/MuatTurunSijil/AnalisisPendaftaran/LaporanCetakan BELUM).
    JANGAN guna `getDocs` biasa untuk bacaan yang menentukan tulis — guna `getDocsPelayan`.
 2. ~~B4/B5 BIB~~ SIAP 2026-12-19 — lihat seksyen "BIB Unik + Atomik" di bawah.
 3. F5 pilot ID murid tanpa KP (1 sekolah rumah sukan → 1 daerah).
-4. `tenants/*/users` baca awam — Fasa A deployed (indeks kodAkses, tulis users admin sahaja); **Fasa B
-   (migrasi + kunci rules) MENUNGGU USER** — lihat seksyen "Login Pencatat Tanpa Baca users". Tanpa Cloud Function.
+4. **Fasa B GABUNGAN (pencatat + PP) MENUNGGU USER** — rules siap dalam `firestore.rules.fasaB` (BUKAN
+   firestore.rules — elak deploy tak sengaja). Lihat "Fasa B Gabungan — Runbook" di bawah.
 **Alat ujian:** `VITE_USE_EMULATOR=1 npx vite --port 5188` + `firebase emulators:start --only firestore,auth`
 (Java `/opt/homebrew/opt/openjdk/bin`). Skrip seed (scratchpad sesi lama — tulis semula jika hilang):
 tenant `t_e2e` slug `e2e`, 2 sekolah SKA/SKB, 12 murid (6 KP + 6 ID), acara 101/102/103 via
@@ -58,7 +61,33 @@ pinHash / cipta pencatat palsu → kini `isSuperadmin() || isAdminOfSchool()` sa
 - Ujian: test-kodakses-rules 26/26 (Fasa A + B) · test-kodakses-indeks 11/11 · browser emulator:
   fallback, indeks, nyahaktif, Fasa B (users 403, PIN salah/betul), pemulihan pencatat + PP A/B.
   Skrip migrasi diuji emulator (dry run, tulis, sahkan, idempoten).
-- PP (`sekolah.pinHash`) masih baca awam — isu sama, belum disentuh.
+- PP: lihat "PIN PP — pinPP" di bawah.
+
+## PIN PP — doc peribadi `pinPP/{kod}` (Fasa A deployed 2026-12-19, 0a7fc52 + 4d6c682)
+Lubang ditemui: (1) sesi PP rules HANYA semak kodSekolah wujud — PIN disemak di klien sahaja → sesiapa
+tahu kod sekolah boleh tulis doc sesi PP terus; (2) "Lupa PIN" awam: anon tukar `sekolah.pinHash`
+mana-mana sekolah (emel disemak di klien; emel pun baca awam); (3) `sekolah.pinHash` baca awam.
+- `utils/pinPP.js`: `refPinPP`, `dataPinPP`, `medanPinSekolah`. Rules `pinPP/{kod}` baca/tulis admin sahaja
+  (deployed). SekolahSetup tulis KEDUA-DUA (tambah, edit, kod berubah, reset PIN, import, rumah pantas, padam).
+- `loginPengurus`: PIN disemak di klien bila `sekolah.pinHash` ada; `pinHash` dihantar dalam doc sesi +
+  `gp_session` (pulihSesiAnon PP turut hantar). Rules tolak + tiada hash klien → "PIN tidak betul atau belum ditetapkan".
+- Lupa PIN (keputusan user): `components/LupaPinPPModal.jsx` arahan sahaja — hubungi pentadbir, admin
+  Reset PIN di Daftar Sekolah. Reset sendiri DIBUANG (SchoolLanding, Home, PengurusLogin). JANGAN kembalikan.
+- `migrasi-pin-pp.mjs`: dry run → `--write` (salin sekolah.pinHash → pinPP; sekolah menang) → selepas rules B:
+  `--buang` (buang sekolah.pinHash + `pin` plain lama). Diuji emulator. Ujian `test-pinpp-rules.cjs` 23/23.
+
+## Fasa B Gabungan — Runbook (pencatat + PP) — user mesti hadir, Claude TIDAK taip kata laluan
+1. `! ADMIN_PASSWORD='...' node --import ./register-loader.mjs migrasi-indeks-kodakses.mjs` → `--write`
+   → mesti "✅ Semua pengguna berkod ada indeks".
+2. `! ADMIN_PASSWORD='...' node --import ./register-loader.mjs migrasi-pin-pp.mjs` → `--write`
+   → mesti "✅ Semua sekolah ber-PIN ada pinPP". Sekolah "tiada PIN" → admin tetapkan PIN dulu.
+3. Claude: `cp firestore.rules.fasaB firestore.rules` (semak diff = hanya blok Fasa B) + `utils/pinPP.js`
+   `medanPinSekolah` → `return {}` (berhenti tulis pinHash ke doc awam) → ujian rules → build →
+   deploy rules + hosting SERENTAK → commit.
+4. Serta-merta: `migrasi-pin-pp.mjs --buang` (sekolah.pinHash lama yang tertinggal akan menolak PIN
+   baharu yang admin reset selepas langkah 3 — sebab itu buang segera).
+5. Uji live: login pencatat + PP (PIN betul masuk, salah ditolak), admin Reset PIN PP → PP login PIN baharu.
+   Tab yang login sebelum Fasa A (gp_session tanpa pinHash) perlu log masuk semula jika token hilang.
 
 ## BIB Unik + Atomik — B4/B5 (2026-12-19)
 noBib = identiti murid mulai heat (keputusan/pingat/rekod). Dua lubang ditutup:
