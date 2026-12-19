@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
-import { collection, getDocs, doc, setDoc, updateDoc, getDoc, serverTimestamp, query, where, orderBy } from 'firebase/firestore'
+import { collection, doc, setDoc, updateDoc, getDoc, serverTimestamp, query, where, orderBy } from 'firebase/firestore'
 import { db, APP_URL } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 
@@ -274,7 +275,7 @@ export default function AdminDashboard() {
     if (!schoolId) return
     setMuatTurun(true)
     try {
-      const snap = await getDocs(
+      const snap = await getDocsPelayan(
         query(collection(db, 'tenants', schoolId, 'kejohanan'), orderBy('createdAt', 'desc'))
       )
       setKejohanan(snap.docs.map(d => ({ id: d.id, ...d.data() })))

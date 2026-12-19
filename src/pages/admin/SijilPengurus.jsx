@@ -11,9 +11,10 @@
 
 import { useState, useEffect } from 'react'
 import {
-  collection, getDocs, doc, getDoc, query, where,
+  collection, doc, getDoc, query, where,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import JSZip from 'jszip'
@@ -60,7 +61,7 @@ export default function SijilPengurus() {
       setSijilCfg(cfg)
 
       // 2. Cari kejohanan aktif
-      const kejSnap = await getDocs(
+      const kejSnap = await getDocsPelayan(
         query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan']))
       )
       if (kejSnap.empty) {
@@ -72,7 +73,7 @@ export default function SijilPengurus() {
       setKejohanan(kej)
 
       // 3. Dapatkan semua atlet sekolah ini dari koleksi atlet
-      const atletSnap = await getDocs(
+      const atletSnap = await getDocsPelayan(
         query(collection(db, 'tenants', schoolId, 'atlet'), where('kodSekolah', '==', kodSekolah))
       )
 
@@ -83,7 +84,7 @@ export default function SijilPengurus() {
       }
 
       // 4. Dapatkan noBib dari pendaftaran (jika ada) — optional
-      const pendSnap = await getDocs(
+      const pendSnap = await getDocsPelayan(
         query(
           collection(db, 'tenants', schoolId, 'kejohanan', kej.id, 'pendaftaran'),
           where('kodSekolah', '==', kodSekolah)

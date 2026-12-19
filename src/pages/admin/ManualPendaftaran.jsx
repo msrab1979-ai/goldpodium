@@ -10,10 +10,11 @@
 
 import { useState, useEffect } from 'react'
 import {
-  collection, getDocs, getDoc, doc, query, where,
+  collection, getDoc, doc, query, where,
   orderBy,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 
@@ -92,7 +93,7 @@ export default function ManualPendaftaran() {
       setLoading(true)
       try {
         // Kejohanan aktif — untuk nama & tahun
-        const kejSnap = await getDocs(query(
+        const kejSnap = await getDocsPelayan(query(
           collection(db, 'tenants', schoolId, 'kejohanan'),
           where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])
         ))
@@ -109,7 +110,7 @@ export default function ManualPendaftaran() {
 
         // Kategori — had acara individu & beregu (live)
         if (kejId) {
-          const katSnap = await getDocs(query(
+          const katSnap = await getDocsPelayan(query(
             collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'kategori'),
             orderBy('umurHad')
           ))
@@ -118,7 +119,7 @@ export default function ManualPendaftaran() {
 
         // Acara — had atlet per sekolah (live), dari kejohanan aktif
         if (kejId) {
-          const acaraSnap = await getDocs(query(
+          const acaraSnap = await getDocsPelayan(query(
             collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'),
             orderBy('noAcara')
           ))

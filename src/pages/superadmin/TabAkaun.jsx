@@ -1,9 +1,10 @@
 import { useState, useEffect, useMemo } from 'react'
 import {
-  collection, doc, getDocs, addDoc, updateDoc, deleteDoc,
+  collection, doc, addDoc, updateDoc, deleteDoc,
   serverTimestamp, Timestamp, collectionGroup,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────
 
@@ -41,7 +42,7 @@ function fmtTarikh(ts) {
 async function nextInvoiceNo(tahun) {
   // Format: INV-{tahun}-{nnn}. Scan collectionGroup untuk cari nombor terakhir tahun ni.
   try {
-    const snap = await getDocs(collectionGroup(db, 'langganan_sejarah'))
+    const snap = await getDocsPelayan(collectionGroup(db, 'langganan_sejarah'))
     let max = 0
     snap.docs.forEach(d => {
       const inv = d.data().noRujukan || ''
@@ -239,7 +240,7 @@ function ModalBackfill({ sekolahList, onTutup, onSelesai }) {
     for (const s of sekolahList) {
       try {
         // Skip kalau dah ada entry sedia ada
-        const existSnap = await getDocs(collection(db, 'tenants', s.id, 'langganan_sejarah'))
+        const existSnap = await getDocsPelayan(collection(db, 'tenants', s.id, 'langganan_sejarah'))
         if (!existSnap.empty) {
           catat(`⏭ ${s.namaSekolah || s.id} — sudah ada ${existSnap.size} entry, langkau.`)
           continue
@@ -579,7 +580,7 @@ export default function TabAkaun({ sekolahList = [] }) {
   async function muatEntries() {
     setMuatTurun(true)
     try {
-      const snap = await getDocs(collectionGroup(db, 'langganan_sejarah'))
+      const snap = await getDocsPelayan(collectionGroup(db, 'langganan_sejarah'))
       const list = snap.docs.map(d => {
         const data = d.data()
         return { id: d.id, schoolId: data.schoolId || d.ref.parent.parent.id, ...data }

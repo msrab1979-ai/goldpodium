@@ -2,8 +2,9 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { viewSchool } from '../hooks/useSchoolId'
-import { collection, getDocs, query, where } from 'firebase/firestore'
+import { collection, query, where } from 'firebase/firestore'
 import { db } from '../firebase/config'
+import { getDocsPelayan } from '../utils/bacaPelayan'
 import { bacaModTenant, istilah, MOD_RUMAH } from '../utils/modTenant'
 import { mesejBelumSimpan, kosongkanBelumSimpan } from '../utils/belumSimpan'
 import ModalBelumSimpan from './ModalBelumSimpan'
@@ -113,7 +114,7 @@ export default function AdminLayout({ children }) {
     // sessionStorage kosong/stale — fetch terus dari Firestore
     if (!schoolId) { navigate('/admin/kejohanan-setup'); return }
     try {
-      const snap = await getDocs(query(
+      const snap = await getDocsPelayan(query(
         collection(db, 'tenants', schoolId, 'kejohanan'),
         where('statusKejohanan', 'in', ['aktif', 'persediaan', 'draf'])
       ))

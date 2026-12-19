@@ -11,10 +11,10 @@
 
 import { useState, useEffect } from 'react'
 import {
-  collection, getDocs, getDoc, doc, query, where,
+  collection, getDoc, doc, query, where,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
-import { pastiPelayan, luarTalian } from '../../utils/bacaPelayan'
+import { getDocsPelayan, pastiPelayan, luarTalian } from '../../utils/bacaPelayan'
 import { noAcaraPapar } from '../../utils/acaraPaparUtils'
 import { useAuth } from '../../context/AuthContext'
 import { withPortalView } from '../../hooks/useSchoolId'
@@ -508,7 +508,7 @@ export default function CetakAcara() {
     setLoadingKej(true); setMuatRalat('')
     Promise.all([
       getDoc(doc(db, 'tenants', schoolId, 'tetapan', 'home')),
-      getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan']))).then(pastiPelayan),
+      getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan']))).then(pastiPelayan),
     ]).then(([cfgSnap, kejSnap]) => {
       if (cfgSnap.exists()) setCfg(cfgSnap.data())
       if (!kejSnap.empty) {
@@ -527,7 +527,7 @@ export default function CetakAcara() {
   // (koleksi jadual kosong untuk tenant GP — sama fix seperti CetakKeputusan 2026-07-11)
   useEffect(() => {
     if (!kejohanan || !schoolId) return
-    getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'acara'))
+    getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'acara'))
       .then(pastiPelayan)  // luar talian → ralat, bukan "Tiada acara untuk hari ini" palsu
       .then(snap => {
         const byDay = {}
@@ -587,7 +587,7 @@ export default function CetakAcara() {
       const acaraData = acaraDoc.exists() ? { id: aceraId, ...acaraDoc.data() } : { id: aceraId, ...jadual }
 
       // Load final heat (flat collection)
-      const heatSnap = pastiPelayan(await getDocs(query(
+      const heatSnap = pastiPelayan(await getDocsPelayan(query(
         collection(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'heat'),
         where('aceraId', '==', aceraId)
       )))

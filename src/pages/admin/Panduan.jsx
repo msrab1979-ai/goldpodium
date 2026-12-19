@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { collection, getDocs, query, where } from 'firebase/firestore'
+import { collection, query, where } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { viewSchool } from '../../hooks/useSchoolId'
 import Visual from '../../components/PanduanVisual'
@@ -323,7 +324,7 @@ export default function Panduan() {
     const schoolId = userData?.schoolId || viewSchool().schoolId || ''
     if (!schoolId) return null
     try {
-      const snap = await getDocs(query(
+      const snap = await getDocsPelayan(query(
         collection(db, 'tenants', schoolId, 'kejohanan'),
         where('statusKejohanan', 'in', ['aktif', 'persediaan', 'draf'])
       ))

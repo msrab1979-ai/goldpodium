@@ -17,8 +17,9 @@
  */
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { collection, getDocs, query, where } from 'firebase/firestore'
+import { collection, query, where } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import useSchoolId from '../../hooks/useSchoolId'
 import { noAcaraPapar, adaNoPapar } from '../../utils/acaraPaparUtils'
 
@@ -45,7 +46,7 @@ export default function SemakAcaraSihat() {
     setMemuat(true); setRalat(''); setHasil(null)
     try {
       // Kejohanan aktif
-      const kejSnap = await getDocs(query(
+      const kejSnap = await getDocsPelayan(query(
         collection(db, 'tenants', schoolId, 'kejohanan'),
         where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])
       ))
@@ -55,9 +56,9 @@ export default function SemakAcaraSihat() {
       const namaKej = kejDoc.data().namaKejohanan || kejDoc.data().nama || ''
 
       const [acaraSnap, pendSnap, heatSnap] = await Promise.all([
-        getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara')),
-        getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran')),
-        getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat')),
+        getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara')),
+        getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran')),
+        getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat')),
       ])
 
       const acaraList = acaraSnap.docs.map(d => ({ id: d.id, ...d.data() }))

@@ -13,8 +13,9 @@
  */
 
 import { useState, useEffect, useCallback } from 'react'
-import { collection, getDocs, doc, getDoc, query, orderBy } from 'firebase/firestore'
+import { collection, doc, getDoc, query, orderBy } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import jsPDF from 'jspdf'
@@ -241,17 +242,17 @@ export default function MedalTallySetup() {
       const namaSekolah = tenantSnap.data()?.namaSekolah || schoolId
 
       // Muat semua acara
-      const aSnap = await getDocs(
+      const aSnap = await getDocsPelayan(
         query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'), orderBy('nama'))
       )
       const semuaAcara = aSnap.docs.map(d => ({ id: d.id, ...d.data() }))
 
       // Muat semua heat — 1 query (flat collection)
-      const heatSnap   = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'))
+      const heatSnap   = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'))
       const semuaHeats = heatSnap.docs.map(d => ({ id: d.id, ...d.data() }))
 
       // Muat atlet map (key = noKP = doc ID)
-      const atsSnap = await getDocs(collection(db, 'tenants', schoolId, 'atlet'))
+      const atsSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'atlet'))
       const atletMap = {}
       atsSnap.docs.forEach(d => { atletMap[d.id] = { ...d.data(), sekolah: namaSekolah } })
 

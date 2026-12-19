@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
-import { collection, getDocs, doc, getDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, Timestamp, writeBatch } from 'firebase/firestore'
+import { collection, doc, getDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, Timestamp, writeBatch } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { createAdminAccount, hantarResetPassword, kemaskiniMaklumatSekolah, tukarSlugSekolah, tukarEmelAdmin } from '../../firebase/auth'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
@@ -25,14 +26,14 @@ function ModalDataReset({ sekolah, onTutup, onSelesai }) {
       const subcols = ['kejohanan', 'atlet', 'sekolah', 'rekod', 'rekod_sejarah',
                        'users', 'login_attempts', 'tetapan', '_private', 'kategori']
       for (const col of subcols) {
-        const snap = await getDocs(collection(db, 'tenants', sid, col))
+        const snap = await getDocsPelayan(collection(db, 'tenants', sid, col))
         if (snap.empty) continue
         // Padam subcollection dalam kejohanan juga
         if (col === 'kejohanan') {
           for (const kd of snap.docs) {
             const subKej = ['acara', 'heat', 'pendaftaran', 'jadual', 'kategori', 'tetapan', 'pengesahan', 'medal_tally', 'jadual_khas']
             for (const sk of subKej) {
-              const skSnap = await getDocs(collection(db, 'tenants', sid, 'kejohanan', kd.id, sk))
+              const skSnap = await getDocsPelayan(collection(db, 'tenants', sid, 'kejohanan', kd.id, sk))
               const b2 = writeBatch(db)
               skSnap.docs.forEach(d => b2.delete(d.ref))
               if (!skSnap.empty) await b2.commit()
@@ -58,7 +59,7 @@ function ModalDataReset({ sekolah, onTutup, onSelesai }) {
     setSedang(true); setRalat('')
     try {
       // Padam atlet
-      const atletSnap = await getDocs(collection(db, 'tenants', sid, 'atlet'))
+      const atletSnap = await getDocsPelayan(collection(db, 'tenants', sid, 'atlet'))
       if (!atletSnap.empty) {
         const b = writeBatch(db)
         atletSnap.docs.forEach(d => b.delete(d.ref))
@@ -66,10 +67,10 @@ function ModalDataReset({ sekolah, onTutup, onSelesai }) {
       }
 
       // Padam pendaftaran + heat dalam setiap kejohanan
-      const kejSnap = await getDocs(collection(db, 'tenants', sid, 'kejohanan'))
+      const kejSnap = await getDocsPelayan(collection(db, 'tenants', sid, 'kejohanan'))
       for (const kd of kejSnap.docs) {
         for (const subCol of ['pendaftaran', 'heat']) {
-          const subSnap = await getDocs(collection(db, 'tenants', sid, 'kejohanan', kd.id, subCol))
+          const subSnap = await getDocsPelayan(collection(db, 'tenants', sid, 'kejohanan', kd.id, subCol))
           if (subSnap.empty) continue
           const b = writeBatch(db)
           subSnap.docs.forEach(d => b.delete(d.ref))
@@ -835,7 +836,7 @@ export default function SuperadminPanel() {
   async function muatSekolah() {
     setMuatTurun(true)
     try {
-      const snap = await getDocs(collection(db, 'tenants'))
+      const snap = await getDocsPelayan(collection(db, 'tenants'))
       setSekolah(snap.docs.map(d => ({ id: d.id, ...d.data() })))
     } catch { /* langkau */ }
     setMuatTurun(false)
@@ -910,13 +911,13 @@ export default function SuperadminPanel() {
       const subcols = ['kejohanan', 'atlet', 'sekolah', 'rekod', 'rekod_sejarah', 'users', 'login_attempts', 'tetapan', '_private', 'kategori']
       for (const col of subcols) {
         try {
-          const snap = await getDocs(collection(db, 'tenants', sid, col))
+          const snap = await getDocsPelayan(collection(db, 'tenants', sid, col))
           if (col === 'kejohanan') {
             for (const kd of snap.docs) {
               const subKej = ['acara', 'heat', 'pendaftaran', 'jadual', 'kategori', 'tetapan', 'pengesahan', 'medal_tally', 'jadual_khas']
               for (const sk of subKej) {
                 try {
-                  const skSnap = await getDocs(collection(db, 'tenants', sid, 'kejohanan', kd.id, sk))
+                  const skSnap = await getDocsPelayan(collection(db, 'tenants', sid, 'kejohanan', kd.id, sk))
                   if (!skSnap.empty) {
                     const b2 = writeBatch(db)
                     skSnap.docs.forEach(d => b2.delete(d.ref))

@@ -8,9 +8,10 @@
 
 import { useState, useEffect, useRef } from 'react'
 import {
-  collection, getDocs, query, where, onSnapshot, doc, getDoc,
+  collection, query, where, onSnapshot, doc, getDoc,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import useSchoolId from '../../hooks/useSchoolId'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -238,7 +239,7 @@ export default function MedalTally() {
   // sekolah collection removed in GP — derive from atlet grouped by kodSekolah
   useEffect(() => {
     if (!schoolId) return
-    getDocs(collection(db, 'tenants', schoolId, 'atlet'))
+    getDocsPelayan(collection(db, 'tenants', schoolId, 'atlet'))
       .then(snap => {
         const map = {}
         snap.docs.forEach(d => {
@@ -258,7 +259,7 @@ export default function MedalTally() {
   // ── Load kejohanan aktif ───────────────────────────────────────────────────
   useEffect(() => {
     if (!schoolId) return
-    getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
+    getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan'])))
       .then(snap => {
         if (!snap.empty) {
           const d = snap.docs[0]

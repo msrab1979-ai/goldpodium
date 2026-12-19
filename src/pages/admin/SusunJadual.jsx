@@ -14,8 +14,9 @@
  */
 
 import { useState, useEffect, useMemo } from 'react'
-import { collection, doc, getDoc, getDocs, limit, query } from 'firebase/firestore'
+import { collection, doc, getDoc, limit, query } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { getDocsPelayan } from '../../utils/bacaPelayan'
 import {
   SELANG_PILIHAN, susunAwal, kiraMasa, rancangNombor, semakUrutanAnak, masaKeMinit, minitKeMasa,
   labelHari, susunHariIkutTarikh,
@@ -79,11 +80,11 @@ export default function SusunJadual({ schoolId, kejId, acaraList, onSaved }) {
     let batal = false
     async function muat() {
       const [slotSnap, kejSnap, pendSnap, heatSnap, jadSnap] = await Promise.all([
-        getDocs(collection(db, `${base}/jadualKhas`)).catch(() => ({ docs: [] })),
+        getDocsPelayan(collection(db, `${base}/jadualKhas`)).catch(() => ({ docs: [] })),
         getDoc(doc(db, 'tenants', schoolId, 'kejohanan', kejId)).catch(() => null),
-        getDocs(query(collection(db, `${base}/pendaftaran`), limit(1))).catch(() => ({ empty: true })),
-        getDocs(query(collection(db, `${base}/heat`), limit(1))).catch(() => ({ empty: true })),
-        getDocs(query(collection(db, `${base}/jadual`), limit(1))).catch(() => ({ empty: true })),
+        getDocsPelayan(query(collection(db, `${base}/pendaftaran`), limit(1))).catch(() => ({ empty: true })),
+        getDocsPelayan(query(collection(db, `${base}/heat`), limit(1))).catch(() => ({ empty: true })),
+        getDocsPelayan(query(collection(db, `${base}/jadual`), limit(1))).catch(() => ({ empty: true })),
       ])
       if (batal) return
       const slots = slotSnap.docs.map(d => ({ id: d.id, ...d.data() }))
