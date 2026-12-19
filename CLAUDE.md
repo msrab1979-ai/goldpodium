@@ -402,6 +402,20 @@ Hanya 4 pilihan — `separuh_akhir` TIDAK boleh dibuat manual:
    per-acara — jimat. `FINAL_PERINGKAT=['akhir','final','terus_final','final_p']`.
    Disahkan live mssdppki: 149 acara · 105 OK · 44 isu (majoriti terus final 0 peserta).
 
+### Jana Heat → Jadikan Terus Final automatik (deployed 2026-12-20)
+Acara SARINGAN (`saringan_qf/sf`, bukan padang/mass) + peserta/pasukan ≤ lorong → Jana Heat
+memang tulis 1 heat `fasa:'final'`, tetapi peringkat kekal saringan → pingat tak masuk.
+- `utils/terusFinalAuto.js`: `perluTerusFinal`, `cariAnakRantaian` (parentAcaraId/finalDijanaKe,
+  QF→SF→Final), `semakRantaianTerusFinal` (pelayan: anak kosong = tiada heat aceraId/acaraId +
+  tiada pendaftaran), `tambahTerusFinalKeBatch` (dalam batch heat SAMA — atomik): `peringkat:'akhir'`,
+  `terusFinalAuto:true`, `peringkatAsal`; anak dipadam HANYA bila SEMUA kosong → `finalDibatalkan[]`
+  `{noAcara,tarikhAcara,masa}` + buang `finalDijanaKe`.
+- UI StartList: `AmaranTerusFinal` (kotak lalai DITANDA; buang tanda → amaran merah pingat tak masuk)
+  di GenerateModal + QuickJanaModal (individu sahaja); JanaSemuaModal satu kotak global + log ⚡.
+  `terapTerusFinal` kemas state skrin. Header acara papar nota + "Final #X dibatalkan".
+- Jadual awam (SchoolLanding web + PDF): "⚡ Terus Final — peserta tak cukup, tiada saringan".
+- Ujian `test-terus-final-auto-e2e.mjs` 29/29 (emulator, rules terbuka). Belum uji browser.
+
 ### Panel "Jadikan Terus Final" — detail
 - Masalah: acara di-tag saringan tapi peserta ≤
   bilanganLorong → patut terus final; jika tidak `grantMedal=false` → **medal tak masuk**.

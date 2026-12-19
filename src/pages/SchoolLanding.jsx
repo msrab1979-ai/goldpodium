@@ -519,6 +519,9 @@ function AcaraTableRow({ item, isExpanded, onToggle, heats, isLoading, sekolahMa
         <td className="px-2 py-2.5 text-center font-mono font-bold text-gray-700 text-xs">{masaMula || acara.masa || '—'}</td>
         <td className="px-3 py-2.5 text-left text-xs">
           <p className="font-semibold text-gray-800 leading-snug">{acara.namaAcara || '—'}</p>
+          {acara.terusFinalAuto && (
+            <p className="text-[10px] font-semibold text-amber-700 mt-0.5">⚡ Terus Final — peserta tak cukup, tiada saringan</p>
+          )}
           <p className="sm:hidden text-[10px] text-gray-400 mt-0.5 flex items-center gap-1">
             <span className="font-mono text-[#003399]">{noAcara}</span>
             {hasResult && <span className="text-teal-600 font-bold">· KEPUTUSAN</span>}
@@ -1463,7 +1466,7 @@ export default function SchoolLanding() {
           return [
             noAcaraPapar(a) || '—',
             a.masa       || '—',
-            a.namaAcara  || '—',
+            a.terusFinalAuto ? `${a.namaAcara || '—'}\n(Terus Final — peserta tak cukup, tiada saringan)` : (a.namaAcara || '—'),
             a.kategoriKod || '—',
             a.jantina === 'L' ? 'L' : a.jantina === 'P' ? 'P' : (a.jantina || '—'),
             a.lokasi     || '—',

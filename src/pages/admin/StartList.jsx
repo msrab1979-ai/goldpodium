@@ -27,6 +27,7 @@ import {
 import { db } from '../../firebase/config'
 import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { idAtlet } from '../../utils/atletIdUtils'
+import { perluTerusFinal, semakRantaianTerusFinal, tambahTerusFinalKeBatch, noAnak } from '../../utils/terusFinalAuto'
 import { useAuth } from '../../context/AuthContext'
 import useSchoolId from '../../hooks/useSchoolId'
 import jsPDF from 'jspdf'
@@ -337,9 +338,60 @@ function AmaranLorongBeza({ acara, bilanganLorong }) {
   )
 }
 
+// Acara SARINGAN tetapi peserta ≤ lorong → tawar Jadikan Terus Final (lalai ditanda).
+// Rantaian anak (SF/Final) dibaca dari pelayan untuk papar apa akan dipadam.
+function useRantaianTerusFinal(perlu, schoolId, kejohananId, acara) {
+  const [rantaian, setRantaian] = useState(null)
+  const [ralat, setRalat]       = useState('')
+  const aceraKey = acara?.aceraId || acara?.id
+  useEffect(() => {
+    setRantaian(null); setRalat('')
+    if (!perlu || !schoolId || !kejohananId) return
+    let batal = false
+    semakRantaianTerusFinal(schoolId, kejohananId, acara)
+      .then(r => { if (!batal) setRantaian(r) })
+      .catch(e => { if (!batal) setRalat(e.message) })
+    return () => { batal = true }
+  }, [perlu, schoolId, kejohananId, aceraKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  return { rantaian, ralat }
+}
+
+function AmaranTerusFinal({ acara, bilUnit, bilanganLorong, unit = 'peserta', tanda, setTanda, rantaian, ralat }) {
+  if (!tanda) {
+    return (
+      <div className="px-3 py-2.5 bg-red-50 border border-red-200 rounded-lg text-[11px] text-red-800 space-y-1.5">
+        <label className="flex items-center gap-2 font-bold cursor-pointer">
+          <input type="checkbox" checked={false} onChange={() => setTanda(true)} className="accent-red-600" />
+          Jadikan Terus Final
+        </label>
+        <p>Acara kekal SARINGAN — <strong>pingat TIDAK akan masuk</strong> selagi acara ini Saringan.</p>
+      </div>
+    )
+  }
+  return (
+    <div className="px-3 py-2.5 bg-amber-50 border border-amber-300 rounded-lg text-[11px] text-amber-900 space-y-1.5">
+      <p className="font-bold">⚠ {unit === 'pasukan' ? 'Pasukan' : 'Peserta'} tak cukup untuk saringan</p>
+      <p>Acara ini disetkan SARINGAN, tetapi hanya {bilUnit} {unit} (≤ {bilanganLorong} lorong). Semua terus ke Final.</p>
+      <label className="flex items-center gap-2 font-bold cursor-pointer pt-0.5">
+        <input type="checkbox" checked onChange={() => setTanda(false)} className="accent-amber-600" />
+        Jadikan Terus Final
+      </label>
+      <ul className="pl-6 space-y-0.5 list-disc">
+        <li>Acara #{noAnak(acara)} → Terus Final (pingat masuk)</li>
+        {ralat && <li className="text-red-700">Gagal semak acara Final: {ralat}</li>}
+        {!ralat && !rantaian && <li className="text-amber-700/70">Menyemak acara Final…</li>}
+        {rantaian && rantaian.anak.length > 0 && (rantaian.semuaKosong
+          ? <li>Acara {rantaian.anak.map(a => `#${noAnak(a)}`).join(', ')} (kosong) akan dipadam</li>
+          : <li className="text-red-700">Acara {rantaian.anak.map(a => `#${noAnak(a)}`).join(', ')} TIDAK dipadam (ada data) — semak di Urus Acara</li>)}
+      </ul>
+      <p className="text-amber-800/80">Buang tanda jika masih ada atlet akan didaftar (kekal saringan — pingat TIDAK masuk).</p>
+    </div>
+  )
+}
+
 // ─── Modal: Tetapan Generate Heat ─────────────────────────────────────────────
 
-function GenerateModal({ acara, peserta, onClose, onGenerated, sekolahMap = {}, schoolId = '', atletBibMap = {}, kejDefaultLorong = 8 }) {
+function GenerateModal({ acara, peserta, onClose, onGenerated, onTerusFinal, sekolahMap = {}, schoolId = '', atletBibMap = {}, kejDefaultLorong = 8 }) {
   const isPadang  = ['padang_lompat','padang_balin'].includes(acara.jenisAcara)
   const isMass    = acara.jenisAcara === 'mass_start'
   const isRelay   = acara.jenisAcara === 'relay'
@@ -349,6 +401,12 @@ function GenerateModal({ acara, peserta, onClose, onGenerated, sekolahMap = {}, 
   const [caraDraw, setCaraDraw]   = useState('random') // random | manual | seeding
   const [generating, setGen]      = useState(false)
   const [preview, setPreview]     = useState(null)
+  const [tandaTF, setTandaTF]     = useState(true)
+
+  const bilUnit  = isRelay ? groupRelayPasukan(peserta).length : peserta.length
+  const perluTF  = perluTerusFinal(acara, bilUnit, bilanganLorong)
+  const { rantaian: rantaianTF, ralat: ralatTF } = useRantaianTerusFinal(perluTF, schoolId, acara._kejohananId, acara)
+  const tungguTF = perluTF && tandaTF && !rantaianTF
 
   // Relay: group by kodSekolah + pasukanRelay (A/B/C/D)
   function groupRelayPasukan(atletList) {
@@ -470,7 +528,10 @@ function GenerateModal({ acara, peserta, onClose, onGenerated, sekolahMap = {}, 
           updatedAt: serverTimestamp(),
         }, { merge: false })
       }
+      const tf = perluTF && tandaTF && rantaianTF
+        ? tambahTerusFinalKeBatch(batch, schoolId, kejohananId, acara, rantaianTF) : null
       await batch.commit()
+      if (tf) onTerusFinal?.(aceraKey, tf)
       // Rekod masa heat dijana — untuk gate pendaftaran PP
       await updateDoc(doc(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'acara', aceraKey), {
         heatDijanaAt: serverTimestamp(),
@@ -556,6 +617,12 @@ function GenerateModal({ acara, peserta, onClose, onGenerated, sekolahMap = {}, 
             )
           })()}
 
+          {perluTF && (
+            <AmaranTerusFinal acara={acara} bilUnit={bilUnit} bilanganLorong={bilanganLorong}
+              unit={isRelay ? 'pasukan' : 'peserta'} tanda={tandaTF} setTanda={setTandaTF}
+              rantaian={rantaianTF} ralat={ralatTF} />
+          )}
+
           {/* Preview */}
           {preview && (
             <div className="space-y-3">
@@ -628,9 +695,9 @@ function GenerateModal({ acara, peserta, onClose, onGenerated, sekolahMap = {}, 
                 // Ambil kejohananId dari acara context — pass via prop
                 handleGenerate(acara._kejohananId)
               }}
-              disabled={!preview || generating}
+              disabled={!preview || generating || tungguTF}
               className="px-5 py-2 text-xs font-bold bg-[#003399] text-white rounded-lg hover:bg-[#002288] disabled:opacity-50">
-              {generating ? 'Menyimpan…' : 'Simpan Start List'}
+              {generating ? 'Menyimpan…' : perluTF && tandaTF ? 'Simpan + Jadikan Terus Final' : 'Simpan Start List'}
             </button>
           </div>
         </div>
@@ -702,7 +769,7 @@ function EditLorongModal({ heat, acara, kejohananId, onClose, onSaved, sekolahMa
 
 // ─── Helper: Jana heat untuk satu acara (boleh guna batch atau individual) ────
 
-async function generateHeatsForAcara({ acara, pesertaAll, kejohananId, schoolId, caraDraw, skipJikaAda, namaSekolahMap = {}, atletBibMap = {}, defaultLorong = 8 }) {
+async function generateHeatsForAcara({ acara, pesertaAll, kejohananId, schoolId, caraDraw, skipJikaAda, namaSekolahMap = {}, atletBibMap = {}, defaultLorong = 8, terusFinal = false, acaraList = null }) {
   const aceraKey = acara.aceraId || acara.id
   // Tapis peserta untuk acara ini (alias-match + guard jantina)
   const peserta = tapisPesertaAcara(pesertaAll, acara)
@@ -727,6 +794,13 @@ async function generateHeatsForAcara({ acara, pesertaAll, kejohananId, schoolId,
   const isRelay  = acara.jenisAcara === 'relay'
   const bilLorong = acara.bilanganLorong
     || (console.warn(`StartList: acara ${acara.aceraId} tiada bilanganLorong — guna kej default ${defaultLorong}`), defaultLorong)
+
+  // Saringan tetapi unit ≤ lorong → selaraskan acara dalam batch heat yang sama
+  async function terusFinalJikaPerlu(batch, bilUnit) {
+    if (!terusFinal || !perluTerusFinal(acara, bilUnit, bilLorong)) return null
+    const r = await semakRantaianTerusFinal(schoolId, kejohananId, acara, acaraList)
+    return { ...tambahTerusFinalKeBatch(batch, schoolId, kejohananId, acara, r), anak: r.anak.map(noAnak) }
+  }
 
   // ── RELAY: group by kodSekolah + pasukanRelay ─────────────────────────────
   if (isRelay) {
@@ -781,8 +855,9 @@ async function generateHeatsForAcara({ acara, pesertaAll, kejohananId, schoolId,
         finalisDipilih: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
       }, { merge: false })
     }
+    const tf = await terusFinalJikaPerlu(batch, pasukanList.length)
     await batch.commit()
-    return { status: 'ok', heatCount: heats.length, pesertaCount: pasukanList.length }
+    return { status: 'ok', heatCount: heats.length, pesertaCount: pasukanList.length, terusFinal: tf }
   }
 
   // ── Non-relay: larian / padang / mass_start ────────────────────────────────
@@ -828,15 +903,17 @@ async function generateHeatsForAcara({ acara, pesertaAll, kejohananId, schoolId,
       finalisDipilih: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     }, { merge: false })
   }
+  const tf = await terusFinalJikaPerlu(batch, peserta.length)
   await batch.commit()
-  return { status: 'ok', heatCount: heats.length, pesertaCount: peserta.length }
+  return { status: 'ok', heatCount: heats.length, pesertaCount: peserta.length, terusFinal: tf }
 }
 
 // ─── Modal: Jana Semua Heat ───────────────────────────────────────────────────
 
-function JanaSemuaModal({ kejohananId, acaraList, kategoriList = [], namaSekolahMap = {}, atletBibMap = {}, onClose, onDone, schoolId = '', defaultLorong = 8 }) {
+function JanaSemuaModal({ kejohananId, acaraList, kategoriList = [], namaSekolahMap = {}, atletBibMap = {}, onClose, onDone, onTerusFinal, schoolId = '', defaultLorong = 8 }) {
   const [caraDraw,    setCaraDraw]    = useState('random')
   const [skipJikaAda, setSkip]       = useState(true)
+  const [terusFinal,  setTerusFinal] = useState(true)
   const [running,     setRunning]    = useState(false)
   const [progress,    setProgress]   = useState(null) // { done, total, log[] }
   const [done,        setDone]       = useState(false)
@@ -865,10 +942,15 @@ function JanaSemuaModal({ kejohananId, acaraList, kategoriList = [], namaSekolah
       const acara = acaraAktif[i]
       const label = `${acara.namaAcara} Kat${katLabel(acara.kategoriKod, kategoriList)} ${acara.jantina}`
       try {
-        const result = await generateHeatsForAcara({ acara, pesertaAll, kejohananId, schoolId, caraDraw, skipJikaAda, namaSekolahMap, atletBibMap, defaultLorong })
+        const result = await generateHeatsForAcara({ acara, pesertaAll, kejohananId, schoolId, caraDraw, skipJikaAda, namaSekolahMap, atletBibMap, defaultLorong, terusFinal, acaraList })
         if (result.status === 'ok') {
           berjaya++
           log.push({ status:'ok', msg:`✓ ${label} — ${result.heatCount} heat, ${result.pesertaCount} peserta` })
+          const tf = result.terusFinal
+          if (tf) onTerusFinal?.(acara.aceraId || acara.id, tf)
+          if (tf) log.push({ status:'skip', msg:`  ⚡ #${noAnak(acara)} Saringan → Terus Final` + (tf.anak.length
+            ? (tf.padam ? ` · Final ${tf.anak.map(n => '#' + n).join(', ')} dipadam` : ` · Final ${tf.anak.map(n => '#' + n).join(', ')} TIDAK dipadam (ada data)`)
+            : '') })
           // Rekod masa heat dijana — untuk gate pendaftaran PP
           updateDoc(doc(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'acara', acara.aceraId || acara.id), {
             heatDijanaAt: serverTimestamp()
@@ -940,6 +1022,18 @@ function JanaSemuaModal({ kejohananId, acaraList, kategoriList = [], namaSekolah
                     ))}
                   </div>
                 </div>
+
+                <label className={`flex items-start gap-2 px-3 py-2.5 rounded-xl border cursor-pointer ${terusFinal ? 'border-amber-300 bg-amber-50' : 'border-red-200 bg-red-50'}`}>
+                  <input type="checkbox" checked={terusFinal} onChange={e => setTerusFinal(e.target.checked)} className="mt-0.5 accent-amber-600" />
+                  <span>
+                    <span className="block text-xs font-bold text-gray-800">Jadikan Terus Final bila peserta tak cukup</span>
+                    <span className={`block text-[10px] mt-0.5 ${terusFinal ? 'text-amber-800' : 'text-red-700'}`}>
+                      {terusFinal
+                        ? 'Acara SARINGAN yang peserta ≤ lorong → Terus Final (pingat masuk). Acara Final anak yang kosong dipadam.'
+                        : 'Acara SARINGAN kekal saringan walau peserta ≤ lorong — pingat TIDAK masuk.'}
+                    </span>
+                  </span>
+                </label>
               </div>
 
               {/* Senarai acara preview */}
@@ -1404,7 +1498,7 @@ function JanaFinalModal({ acara, heatList, kejohananId, onClose, onGenerated, se
 
 // ─── Modal: Jana Heat Individu (dari Status Panel) ───────────────────────────
 
-function QuickJanaModal({ acara, kejohananId, onClose, onDone, schoolId = '', atletBibMap = {}, namaSekolahMap = {}, kejDefaultLorong = 8, kategoriList = [] }) {
+function QuickJanaModal({ acara, kejohananId, onClose, onDone, onTerusFinal, schoolId = '', atletBibMap = {}, namaSekolahMap = {}, kejDefaultLorong = 8, kategoriList = [] }) {
   const isPadang = ['padang_lompat','padang_balin'].includes(acara.jenisAcara)
   const isMass   = acara.jenisAcara === 'mass_start'
 
@@ -1414,6 +1508,12 @@ function QuickJanaModal({ acara, kejohananId, onClose, onDone, schoolId = '', at
   const [caraDraw,      setCaraDraw] = useState('random')
   const [preview,       setPreview]  = useState(null)
   const [saving,        setSaving]   = useState(false)
+  const [tandaTF,       setTandaTF]  = useState(true)
+
+  // Relay di modal ini dikira ikut atlet, bukan pasukan — amaran hanya untuk individu
+  const perluTF  = !loadingP && acara.jenisAcara !== 'relay' && perluTerusFinal(acara, peserta.length, bilanganLorong)
+  const { rantaian: rantaianTF, ralat: ralatTF } = useRantaianTerusFinal(perluTF, schoolId, kejohananId, acara)
+  const tungguTF = perluTF && tandaTF && !rantaianTF
 
   useEffect(() => {
     if (!schoolId) return
@@ -1482,7 +1582,10 @@ function QuickJanaModal({ acara, kejohananId, onClose, onDone, schoolId = '', at
           finalisDipilih: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
         }, { merge: false })
       }
+      const tf = perluTF && tandaTF && rantaianTF
+        ? tambahTerusFinalKeBatch(batch, schoolId, kejohananId, acara, rantaianTF) : null
       await batch.commit()
+      if (tf) onTerusFinal?.(aceraKey, tf)
       if (!isPadang && !isMass && lorongBezaAcara(acara, bilanganLorong)) {
         await updateDoc(doc(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'acara', aceraKey), {
           bilanganLorong: Number(bilanganLorong),
@@ -1558,6 +1661,10 @@ function QuickJanaModal({ acara, kejohananId, onClose, onDone, schoolId = '', at
                 </div>
               )}
               {!isPadang && !isMass && <AmaranLorongBeza acara={acara} bilanganLorong={bilanganLorong} />}
+              {perluTF && (
+                <AmaranTerusFinal acara={acara} bilUnit={peserta.length} bilanganLorong={bilanganLorong}
+                  tanda={tandaTF} setTanda={setTandaTF} rantaian={rantaianTF} ralat={ralatTF} />
+              )}
 
               {/* Preview heats */}
               {preview && (
@@ -1608,9 +1715,9 @@ function QuickJanaModal({ acara, kejohananId, onClose, onDone, schoolId = '', at
                 className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg">
                 Batal
               </button>
-              <button onClick={handleSimpan} disabled={!preview || saving}
+              <button onClick={handleSimpan} disabled={!preview || saving || tungguTF}
                 className="px-5 py-2 text-xs font-bold bg-[#003399] text-white rounded-lg hover:bg-[#002288] disabled:opacity-50 transition-colors">
-                {saving ? 'Menyimpan…' : 'Simpan Start List'}
+                {saving ? 'Menyimpan…' : perluTF && tandaTF ? 'Simpan + Jadikan Terus Final' : 'Simpan Start List'}
               </button>
             </div>
           </div>
@@ -1891,6 +1998,14 @@ export default function StartList() {
   }, [selectedKej, schoolId, acaraList, heatCountTick])
 
   // Fetch peserta + heat + rekod bila acara berubah
+  // Selepas Jana Heat tukar acara saringan → Terus Final: kemas state skrin
+  // (senarai acara dimuat sekali per kejohanan, tiada listener)
+  const terapTerusFinal = useCallback((aid, tf) => {
+    const ubah = a => (a.aceraId || a.id) === aid ? { ...a, ...tf.tempatan } : a
+    setAcaraList(l => l.filter(a => !tf.anakIds.includes(a.id)).map(ubah))
+    setSelectedAcara(s => s ? ubah(s) : s)
+  }, [])
+
   const fetchAcaraData = useCallback(async () => {
     if (!selectedAcara || !selectedKej || !schoolId) {
       setPesertaList([]); setHeatList([])
@@ -3968,6 +4083,14 @@ export default function StartList() {
                         </span>
                         <span className="text-[10px] font-semibold px-2 py-0.5 bg-purple-50 text-purple-700 rounded-full">{heatList.length} heat</span>
                       </div>
+                      {selectedAcara.terusFinalAuto && (
+                        <p className="mt-2 text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                          ⚡ Terus Final — peserta tak cukup, tiada saringan
+                          {(selectedAcara.finalDibatalkan || []).map(f => (
+                            <span key={f.noAcara} className="block">Final #{f.noAcara}{f.masa ? ` (${f.masa})` : ''} dibatalkan — maklumkan PP/juruhebah jika perlu</span>
+                          ))}
+                        </p>
+                      )}
                     </div>
                     <div className="flex gap-2 flex-wrap justify-end items-center">
                       {/* View-only badge untuk bukan admin */}
@@ -4259,6 +4382,7 @@ export default function StartList() {
           namaSekolahMap={namaSekolahMap}
           kejDefaultLorong={kejDefaultLorong}
           kategoriList={kategoriList}
+          onTerusFinal={terapTerusFinal}
           onClose={() => setQuickJanaAcara(null)}
           onDone={() => { setHeatCountTick(t => t + 1); setQuickJanaAcara(null) }}
         />
@@ -4274,6 +4398,7 @@ export default function StartList() {
           atletBibMap={atletBibMap}
           schoolId={schoolId}
           defaultLorong={kejDefaultLorong}
+          onTerusFinal={terapTerusFinal}
           onClose={() => setModal(null)}
           onDone={fetchAcaraData}
         />
@@ -4284,6 +4409,7 @@ export default function StartList() {
           peserta={pesertaList}
           onClose={() => setModal(null)}
           onGenerated={fetchAcaraData}
+          onTerusFinal={terapTerusFinal}
           sekolahMap={namaSekolahMap}
           atletBibMap={atletBibMap}
           schoolId={schoolId}
