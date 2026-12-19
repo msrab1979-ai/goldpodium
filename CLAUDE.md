@@ -1,6 +1,11 @@
 # Goldpodium — Claude Code Notes
 
-## ▶ STATUS TERKINI & KERJA SETERUSNYA (kemas kini 2026-12-19 malam — baca dulu selepas /clear)
+## ▶ STATUS TERKINI & KERJA SETERUSNYA (kemas kini 2026-12-20 — baca dulu selepas /clear)
+**SESI 2026-12-20 (deployed + push 391de59, repo bersih):** Jana Heat acara SARINGAN bila peserta
+≤ lorong → amaran amber + ☑ Jadikan Terus Final (lalai ditanda) di Jana Heat / Jana Pantas / Jana Semua;
+padam rantaian Final kosong; notis "⚡ Terus Final — peserta tak cukup" di jadual awam + StartList.
+Butiran: seksyen "Jana Heat → Jadikan Terus Final automatik". **MENUNGGU USER:** uji live (belum uji
+browser — hanya emulator 29/29). Senarai SETERUSNYA di bawah masih terpakai.
 **RINGKAS SESI 2026-12-19 (semua deployed + push, repo bersih):**
 - Fasa B login LIVE (pencatat + PP): `users` & `pinPP/{kod}` baca admin sahaja, sesi sahkan pinHash
   di rules, Lupa PIN PP = hubungi pentadbir. Disahkan REST: sesi tanpa/salah PIN ditolak.
