@@ -1,7 +1,17 @@
 # Goldpodium — Claude Code Notes
 
-## ▶ STATUS TERKINI & KERJA SETERUSNYA (kemas kini 2026-12-19 — baca dulu selepas /clear)
-**Siap + deployed hari ini:** ID murid tanpa KP F0→F3 (6358319) · F1 rules PDPA (4786deb) ·
+## ▶ STATUS TERKINI & KERJA SETERUSNYA (kemas kini 2026-12-19 malam — baca dulu selepas /clear)
+**RINGKAS SESI 2026-12-19 (semua deployed + push, repo bersih):**
+- Fasa B login LIVE (pencatat + PP): `users` & `pinPP/{kod}` baca admin sahaja, sesi sahkan pinHash
+  di rules, Lupa PIN PP = hubungi pentadbir. Disahkan REST: sesi tanpa/salah PIN ditolak.
+- Luar talian LENGKAP: `utils/bacaPelayan.js` — gate = `getDocsPelayan`, paparan = `pastiPelayan`.
+- Padam tenant superadmin dibaiki (batch berpecah, subkoleksi lengkap, langkau koleksi tanpa rules).
+- Pilot live F1+F3 (tenant hipersis) LULUS — butiran di bawah.
+- `PROMPT-BUANG-KP.md` = prompt + pengajaran untuk buang No KP di KOAM & Merentas Desa (projek lain).
+**SETERUSNYA:** (1) USER uji login PIN sebenar live (pencatat, PP, Reset PIN) · (2) user mungkin
+Hard Delete + cipta semula tenant hipersis (emel admin lama perlu dipadam di Auth Console dulu) ·
+(3) F5 pilot ID murid tanpa KP · (4) projek KOAM/Merentas Desa guna PROMPT-BUANG-KP.md.
+**Lebih awal:** ID murid tanpa KP F0→F3 (6358319) · F1 rules PDPA (4786deb) ·
 Superadmin Edit Maklumat sekolah (84ed710). Butiran: `KAJIAN-ID-MURID.md` §8–§12 + seksyen bawah.
 **Disahkan user live:** Edit Maklumat (84ed710) — LULUS.
 **Pilot live F1 + F3 LULUS (2026-12-19, Claude via superadmin impersonation, tenant `hipersis`
