@@ -1,28 +1,16 @@
 import { useState, useEffect } from 'react'
-import { collection, doc, getDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, Timestamp, writeBatch, query, where } from 'firebase/firestore'
+import { collection, doc, getDoc, updateDoc, onSnapshot, serverTimestamp, Timestamp, writeBatch } from 'firebase/firestore'
 import { db } from '../../firebase/config'
 import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { createAdminAccount, hantarResetPassword, kemaskiniMaklumatSekolah, tukarSlugSekolah, tukarEmelAdmin } from '../../firebase/auth'
 import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import TabAkaun from './TabAkaun'
+import { panggilFungsi } from '../../firebase/fungsi'
 import { setViewPortal, clearViewPortal } from '../../hooks/useSchoolId'
 
-// ── Padam data tenant — senarai subkoleksi KONGSI (Hard Delete + Padam) ─────────
-// Firestore tidak auto-padam subkoleksi. Batch dihadkan 500 tulisan → padam berpecah.
-// `sessions` tidak disenaraikan: hanya pemilik sesi boleh baca (luput sendiri via TTL).
-const SUBKOL_TENANT = ['kejohanan', 'atlet', 'sekolah', 'pinPP', 'kodAkses', 'rekod', 'rekod_sejarah',
-  'users', 'login_attempts', 'pendaftaran_counter', 'tetapan', '_private', 'kategori',
-  'teachers', 'athletes', 'events', 'results']   // 4 terakhir: data modul lama (AdminPanel)
-// `langganan_sejarah` SENGAJA dikekalkan — rekod bayaran (Tab Akaun superadmin).
-
-// Koleksi tanpa rules (default deny) tidak boleh dibaca superadmin — dan klien pun tidak boleh
-// menulisnya, jadi tiada data untuk dipadam. Dulu satu koleksi begini menggagalkan Hard Delete.
-const ditolakRules = e => e?.code === 'permission-denied'
-const SUBKOL_KEJ = ['acara', 'heat', 'pendaftaran', 'jadual', 'jadualKhas', 'jadual_khas', 'kategori', 'tetapan',
-  'pengesahan', 'medal_tally', 'mata_olahragawan', 'pilihan_olahragawan', 'anugerah_custom', 'bantahan',
-  'pendaftaran_counter', 'keputusan', 'laporan', 'medal', 'startlist']
-
+// ── Padam data — Hard Delete + Padam Sekolah kini di PELAYAN (functions/index.js padamTenant:
+// subkoleksi dinamik + akaun Firebase Auth). Di bawah: Soft Reset sahaja (data murid).
 async function padamDocs(refs) {
   for (let i = 0; i < refs.length; i += 450) {
     const b = writeBatch(db)
@@ -37,37 +25,6 @@ async function padamKoleksi(...path) {
   return snap
 }
 
-// toleran=true: subkoleksi gagal dilangkau (log) — perangai asal laluan "Padam"
-// Doc akar users/{uid} admin tenant (role admin/teacher, schoolId = sid) — dulu tertinggal
-// selepas padam. Akaun Firebase Auth TIDAK boleh dipadam dari klien (perlu Admin SDK/server);
-// tanpa doc users, akaun itu tidak boleh log masuk lagi (loginWithEmail: "User record not found").
-async function padamPenggunaAkarTenant(sid) {
-  const snap = await getDocsPelayan(query(collection(db, 'users'), where('schoolId', '==', sid)))
-  const calon = snap.docs.filter(d => d.data().role !== 'superadmin')
-  for (let i = 0; i < calon.length; i += 400) {
-    const batch = writeBatch(db)
-    calon.slice(i, i + 400).forEach(d => batch.delete(d.ref))
-    await batch.commit()
-  }
-  return calon.length
-}
-
-async function padamDataTenant(sid, toleran = false) {
-  for (const col of SUBKOL_TENANT) {
-    try {
-      const snap = await getDocsPelayan(collection(db, 'tenants', sid, col))
-      if (col === 'kejohanan') {
-        for (const kd of snap.docs) {
-          for (const sk of SUBKOL_KEJ) {
-            try { await padamKoleksi('tenants', sid, 'kejohanan', kd.id, sk) }
-            catch (e) { if (!toleran && !ditolakRules(e)) throw e; console.warn(`Skip kejohanan/${kd.id}/${sk}:`, e?.message) }
-          }
-        }
-      }
-      await padamDocs(snap.docs.map(d => d.ref))
-    } catch (e) { if (!toleran && !ditolakRules(e)) throw e; console.warn(`Skip subcol ${col}:`, e?.message) }
-  }
-}
 
 // ── Modal Data & Reset ────────────────────────────────────────────────────────
 
@@ -84,10 +41,8 @@ function ModalDataReset({ sekolah, onTutup, onSelesai }) {
   async function jalanHardDelete() {
     setSedang(true); setRalat('')
     try {
-      await padamDataTenant(sid)
-      await padamPenggunaAkarTenant(sid)
-      await deleteDoc(doc(db, 'tenants', sid))
-      if (sekolah.slug) await deleteDoc(doc(db, 'slugIndex', sekolah.slug)).catch(() => {})
+      // Pelayan (Cloud Function): Firestore + akaun Firebase Auth admin → kosong sepenuhnya
+      await panggilFungsi('padamTenant', { schoolId: sid })
       setSelesai('hard')
       onSelesai(sid, 'hard')
     } catch (e) {
@@ -928,6 +883,21 @@ export default function SuperadminPanel() {
     setMuatTurunTindakan(null)
   }
 
+  // Sekolah yang dipadam SEBELUM padam dibuat di pelayan — doc users admin + akaun Auth tertinggal
+  const [bersihSisa, setBersihSisa] = useState(false)
+  async function handleBersihSisa() {
+    if (!confirm('Bersihkan sisa sekolah yang sudah dipadam?\n\nAkaun log masuk admin + rekod yang tertinggal (tenant sudah tiada) akan dipadam kekal.')) return
+    setBersihSisa(true)
+    try {
+      const r = await panggilFungsi('padamTenant', { yatim: true })
+      const hasil = r?.hasil || []
+      alert(hasil.length
+        ? `✅ ${hasil.length} sekolah dibersihkan.\nAkaun log masuk dipadam: ${hasil.reduce((n, h) => n + (h.akaunAuth || 0), 0)}`
+        : '✅ Tiada sisa — semua bersih.')
+    } catch (err) { alert('Gagal: ' + (err?.message || err)) }
+    setBersihSisa(false)
+  }
+
   async function padamSekolah(s) {
     if (!confirm(`PADAM "${s.namaSekolah}"?\n\nTindakan ini TIDAK BOLEH dibatalkan. Semua data sekolah akan hilang.`)) return
     if (!confirm(`Sahkan sekali lagi — padam "${s.namaSekolah}" secara kekal?`)) return
@@ -935,24 +905,11 @@ export default function SuperadminPanel() {
     try {
       const sid = s.id
 
-      // Ambil emel admin sebelum padam _private
-      let emelAdmin = ''
-      try {
-        const privSnap = await getDoc(doc(db, 'tenants', sid, '_private', 'admin'))
-        if (privSnap.exists()) emelAdmin = privSnap.data().emelAdmin || ''
-      } catch { /* bukan kritikal */ }
-
-      // Padam subcollection utama (Firestore tidak auto-delete subcollection)
-      await padamDataTenant(sid, true)
-      await padamPenggunaAkarTenant(sid).catch(e => console.warn('padam users akar:', e))
-      await deleteDoc(doc(db, 'tenants', sid))
-      if (s.slug) await deleteDoc(doc(db, 'slugIndex', s.slug)).catch(() => {})
+      // Pelayan (Cloud Function): Firestore + slug + users + akaun Firebase Auth admin → kosong
+      const r = await panggilFungsi('padamTenant', { schoolId: sid })
       setSekolah(list => list.filter(x => x.id !== sid))
-
-      // Papar arahan padam Firebase Auth
-      if (emelAdmin) {
-        alert(`✅ "${s.namaSekolah}" berjaya dipadam. Akaun ${emelAdmin} tidak lagi boleh log masuk.\n\nℹ️ Emel ini masih "berdaftar" di Firebase Authentication — jika mahu guna emel SAMA untuk sekolah baharu, padam di Firebase Console → Authentication → cari emel → Delete account.`)
-      }
+      const h = r?.hasil?.[0] || {}
+      alert(`✅ "${s.namaSekolah}" dipadam sepenuhnya.\n\nAkaun log masuk dipadam: ${h.akaunAuth ?? 0}`)
     } catch (err) { console.error('padamSekolah error:', err); alert('Gagal padam: ' + (err?.message || err)) }
     setMuatTurunTindakan(null)
   }
@@ -1156,7 +1113,15 @@ export default function SuperadminPanel() {
                 <option value="status">Susun: Status</option>
               </select>
 
-              <div className="text-[10px] text-gray-400 ml-auto">
+              <button
+                onClick={handleBersihSisa}
+                disabled={bersihSisa}
+                title="Padam akaun log masuk + rekod tertinggal dari sekolah yang sudah dipadam"
+                className="ml-auto text-[11px] font-semibold text-gray-500 hover:text-red-600 border border-gray-200 hover:border-red-200 rounded-lg px-2.5 py-1.5 disabled:opacity-50"
+              >
+                {bersihSisa ? 'Membersihkan…' : '🧹 Bersih Sisa'}
+              </button>
+              <div className="text-[10px] text-gray-400">
                 {sekolahDipapar.length} / {sekolah.length} sekolah
               </div>
             </div>

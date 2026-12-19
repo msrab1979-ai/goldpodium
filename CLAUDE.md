@@ -73,6 +73,20 @@ Claude TIDAK taip kata laluan/PIN sebenar di live — uji live perlu user log ma
 - Ujian rules: token superadmin `{ email, email_verified: true, firebase: { sign_in_provider: 'google.com' } }`.
   Tiada Kod Kecemasan (perlu Cloud Functions) — Google gagal = pulih via Firebase Console.
 
+## Padam Sekolah = KOSONG di pelayan — Cloud Function `padamTenant` (deployed 2026-12-20)
+Projek SUDAH pelan Blaze. `functions/index.js` (Node 22, us-central1 = sewilayah Firestore nam5,
+maxInstances 2, polisi imej artifact 1 hari). Klien: `src/firebase/fungsi.js` `panggilFungsi` (lazy import).
+- `padamTenant({schoolId})`: semak superadmin (token Google emel + users role) → padam akaun Firebase Auth
+  admin (users akar schoolId + `_private/admin` adminUid/emelAdmin/emelLama; superadmin tak disentuh) →
+  `recursiveDelete` SEMUA subkoleksi tenant (senarai dinamik `listCollections`) KECUALI `langganan_sejarah`
+  (rekod bayaran) → users akar, slugIndex (where schoolId), login_attempts akar `pencatat_/pengurus_{sid}_*`
+  + `email_{emel}`, doc tenant. Idempoten.
+- `padamTenant({yatim:true})`: butang **🧹 Bersih Sisa** (toolbar senarai sekolah) — users admin/teacher
+  yang tenant tiada → bersihkan (sekolah dipadam sebelum function wujud, cth SK Sultan Ismail).
+- Dipakai: ⋯ Padam Sekolah + Data & Reset → Hard Delete. Soft Reset kekal di klien.
+- Ujian: `functions/ujian-padam-tenant.mjs` 20/20 — `firebase emulators:exec --project goldpodium
+  --only firestore,auth,functions "node functions/ujian-padam-tenant.mjs"`.
+
 ## Login Pencatat Tanpa Baca `users` — Fasa A deployed, Fasa B MENUNGGU USER (2026-12-19)
 Masalah: `tenants/*/users` (kodAkses + pinHash PBKDF2) baca awam → PIN boleh dibrute luar talian.
 Lubang kedua (DITUTUP Fasa A): `users` write = `canWriteTenant` → sesi PP/pencatat boleh tukar
