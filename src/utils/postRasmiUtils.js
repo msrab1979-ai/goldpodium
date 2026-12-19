@@ -27,6 +27,7 @@ import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, increment, writeBatch, runTransaction,
 } from 'firebase/firestore'
 import { resolveIsLompatTinggi } from './startListPdfUtils'
+import { getDocsPelayan, luarTalian } from './bacaPelayan'
 
 // ─── Konstanta ────────────────────────────────────────────────────────────────
 const NAMA_PINGAT = { 1: 'emas', 2: 'perak', 3: 'gangsa', 4: 'tempat4', 5: 'tempat5' }
@@ -550,7 +551,7 @@ export async function runPostRasmi(db, heatDoc, acaraDoc, kejId, config = {}) {
  * - Padam rekod/{key}_tuntutan jika ditulis oleh heat ini (dan belum diluluskan admin)
  */
 export async function rollbackPostRasmi(db, heatDoc, acaraDoc, kejId, config = {}) {
-  const { deleteField, collection, getDocs } = await import('firebase/firestore')
+  const { deleteField, collection } = await import('firebase/firestore')
   const { schoolId = '', isRelay = false, grantMedal = true } = config
   if (!schoolId) return
 
@@ -565,7 +566,7 @@ export async function rollbackPostRasmi(db, heatDoc, acaraDoc, kejId, config = {
   if (grantMedal) {
     try {
       const tallyColl = collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'medal_tally')
-      const tallySnap = await getDocs(tallyColl)
+      const tallySnap = await getDocsPelayan(tallyColl)
       const contribPrefix = `contrib_${heatDoc.id}_`
       tallySnap.docs.forEach(tDoc => {
         const data  = tDoc.data()
@@ -581,7 +582,11 @@ export async function rollbackPostRasmi(db, heatDoc, acaraDoc, kejId, config = {
         })
         if (Object.keys(patch).length > 0) batch.update(tDoc.ref, patch)
       })
-    } catch (e) { console.warn('rollback scan medal_tally:', e.message) }
+    } catch (e) {
+      // Luar talian: jangan teruskan rollback separuh — contrib lama akan tertinggal
+      if (luarTalian(e)) throw e
+      console.warn('rollback scan medal_tally:', e.message)
+    }
   }
 
   // STEP 2: Rollback mata_olahragawan untuk peserta semasa (guna noBib peserta)

@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore'
 import { useNavigate, useParams } from 'react-router-dom'
 import { db } from '../../firebase/config'
+import { pastiPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { withPortalView } from '../../hooks/useSchoolId'
 import JSZip from 'jszip'
@@ -94,9 +95,9 @@ export default function SijilPencapaianPP() {
 
       setSijilCfg(cfg)
 
-      const kejSnap = await getDocs(
+      const kejSnap = pastiPelayan(await getDocs(
         query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', '==', 'aktif'))
-      )
+      ))
       if (kejSnap.empty) {
         setErr('Tiada kejohanan aktif.')
         setLoading(false); return

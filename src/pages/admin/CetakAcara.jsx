@@ -14,6 +14,7 @@ import {
   collection, getDocs, getDoc, doc, query, where,
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { pastiPelayan, luarTalian } from '../../utils/bacaPelayan'
 import { noAcaraPapar } from '../../utils/acaraPaparUtils'
 import { useAuth } from '../../context/AuthContext'
 import { withPortalView } from '../../hooks/useSchoolId'
@@ -493,6 +494,8 @@ export default function CetakAcara() {
 
   const [allHeats,      setAllHeats]      = useState([])
   const [loadingKej,   setLoadingKej]   = useState(true)
+  const [muatRalat,    setMuatRalat]    = useState('')
+  const [muatTick,     setMuatTick]     = useState(0)
   const [loadingAcara, setLoadingAcara] = useState(false)
   const [printing,     setPrinting]     = useState(false)
   const [printingBorang, setPrintingBorang] = useState(false)
@@ -502,9 +505,10 @@ export default function CetakAcara() {
   // ── Load tetapan + kejohanan ──
   useEffect(() => {
     if (!schoolId) return
+    setLoadingKej(true); setMuatRalat('')
     Promise.all([
       getDoc(doc(db, 'tenants', schoolId, 'tetapan', 'home')),
-      getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan']))),
+      getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan']))).then(pastiPelayan),
     ]).then(([cfgSnap, kejSnap]) => {
       if (cfgSnap.exists()) setCfg(cfgSnap.data())
       if (!kejSnap.empty) {
@@ -514,8 +518,9 @@ export default function CetakAcara() {
         setNamaKej(cfgSnap.data()?.tajukUtama || data.namaKejohanan || '')
         setPeringkatKod(PERINGKAT_KOD[data.peringkat?.toLowerCase()] || 'D')
       }
-    }).finally(() => setLoadingKej(false))
-  }, [schoolId])
+    }).catch(e => setMuatRalat(luarTalian(e) ? e.message : 'Gagal memuatkan kejohanan.'))
+      .finally(() => setLoadingKej(false))
+  }, [schoolId, muatTick])
 
   // ── Load jadual apabila kejohanan loaded ──
   // Sumber: acara.tarikhAcara (doc acara sendiri) — BUKAN koleksi 'jadual'
@@ -523,6 +528,7 @@ export default function CetakAcara() {
   useEffect(() => {
     if (!kejohanan || !schoolId) return
     getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'acara'))
+      .then(pastiPelayan)  // luar talian → ralat, bukan "Tiada acara untuk hari ini" palsu
       .then(snap => {
         const byDay = {}
         const sorted = snap.docs
@@ -557,7 +563,10 @@ export default function CetakAcara() {
         setJadualByDay(byDay)
         setDays(sortedDays)
         if (sortedDays.length > 0) setSelectedDay(sortedDays[0])
-      }).catch(e => console.warn('loadJadual:', e.message))
+      }).catch(e => {
+        console.warn('loadJadual:', e.message)
+        setMuatRalat(luarTalian(e) ? e.message : 'Gagal memuatkan senarai acara.')
+      })
   }, [kejohanan])
 
   // ── Pilih acara → load final heat + rekod ──
@@ -578,10 +587,10 @@ export default function CetakAcara() {
       const acaraData = acaraDoc.exists() ? { id: aceraId, ...acaraDoc.data() } : { id: aceraId, ...jadual }
 
       // Load final heat (flat collection)
-      const heatSnap = await getDocs(query(
+      const heatSnap = pastiPelayan(await getDocs(query(
         collection(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'heat'),
         where('aceraId', '==', aceraId)
-      ))
+      )))
       const loadedHeats = heatSnap.docs.map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (a.heatKe || 0) - (b.heatKe || 0))
       const DONE = ['diterima', 'rasmi']
@@ -611,6 +620,7 @@ export default function CetakAcara() {
       }
     } catch (e) {
       console.warn('loadAcara:', e.message)
+      if (luarTalian(e)) setMuatRalat(e.message)
     } finally {
       setLoadingAcara(false)
     }
@@ -664,6 +674,14 @@ export default function CetakAcara() {
   if (loadingKej) return (
     <div className="flex items-center justify-center min-h-screen">
       <p className="text-sm text-gray-400">Memuatkan...</p>
+    </div>
+  )
+
+  if (muatRalat) return (
+    <div className="flex flex-col items-center justify-center min-h-screen gap-3 px-6 text-center">
+      <p className="text-sm text-red-600">{muatRalat}</p>
+      <button onClick={() => setMuatTick(t => t + 1)}
+        className="px-4 py-2 rounded-lg bg-[#003399] text-white text-sm font-bold hover:bg-blue-800">Cuba Lagi</button>
     </div>
   )
 

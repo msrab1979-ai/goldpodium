@@ -13,6 +13,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { collection, getDocs, doc, getDoc, query, where } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { pastiPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { withPortalView } from '../../hooks/useSchoolId'
 import JSZip from 'jszip'
@@ -69,9 +70,9 @@ export default function SijilPenyertaanPP() {
 
       setSijilCfg(cfg)
 
-      const kejSnap = await getDocs(
+      const kejSnap = pastiPelayan(await getDocs(
         query(collection(db, 'tenants', schoolId, 'kejohanan'), where('statusKejohanan', 'in', ['aktif', 'draf', 'persediaan']))
-      )
+      ))
       if (kejSnap.empty) {
         setErr('Tiada kejohanan aktif pada masa ini.')
         setLoading(false); return
@@ -79,12 +80,12 @@ export default function SijilPenyertaanPP() {
       const kej = { id: kejSnap.docs[0].id, ...kejSnap.docs[0].data() }
       setKejohanan(kej)
 
-      const atletSnap = await getDocs(
+      const atletSnap = pastiPelayan(await getDocs(
         query(collection(db, 'tenants', schoolId, 'atlet'), where('kodSekolah', '==', kodSekolah))
-      )
-      const pendSnap = await getDocs(
+      ))
+      const pendSnap = pastiPelayan(await getDocs(
         query(collection(db, 'tenants', schoolId, 'kejohanan', kej.id, 'pendaftaran'), where('kodSekolah', '==', kodSekolah))
-      )
+      ))
       const bibMap = {}
       pendSnap.docs.forEach(d => { bibMap[d.id] = d.data().noBib || '' })
 

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { collection, getDocs, query, orderBy } from 'firebase/firestore'
 import { db } from '../../firebase/config'
+import { pastiPelayan, luarTalian } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { withPortalView } from '../../hooks/useSchoolId'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -64,14 +65,18 @@ export default function PencatatInputKeputusanPage() {
   const [list,    setList]    = useState([])
   const [loading, setLoading] = useState(true)
   const [done,    setDone]    = useState(false)
+  const [ralat,   setRalat]   = useState('')
+  const [tick,    setTick]    = useState(0)
 
   useEffect(() => {
     if (!schoolId) { setLoading(false); setDone(true); return }
 
+    setLoading(true); setRalat('')
     getDocs(query(
       collection(db, 'tenants', schoolId, 'kejohanan'),
       orderBy('tarikhMula', 'desc')
     ))
+      .then(pastiPelayan)  // luar talian → ralat, bukan "Tiada kejohanan" palsu
       .then(snap => {
         const all = snap.docs.map(d => ({ id: d.id, ...d.data() }))
         const aktif = all.filter(k => k.statusKejohanan === 'aktif')
@@ -91,9 +96,9 @@ export default function PencatatInputKeputusanPage() {
         setList(all)
         setDone(true)
       })
-      .catch(() => { setList([]); setDone(true) })
+      .catch(e => { setList([]); setRalat(luarTalian(e) ? e.message : 'Gagal memuatkan senarai kejohanan.'); setDone(true) })
       .finally(() => setLoading(false))
-  }, [schoolId, slug, navigate])
+  }, [schoolId, slug, navigate, tick])
 
   if (loading || !done) return (
     <div className="w-full">
@@ -120,7 +125,13 @@ export default function PencatatInputKeputusanPage() {
 
       <div className="max-w-lg mx-auto px-4 py-5 space-y-4">
 
-        {list.length === 0 ? (
+        {ralat ? (
+          <div className="text-center py-16 space-y-3">
+            <p className="text-sm text-red-600">{ralat}</p>
+            <button onClick={() => setTick(t => t + 1)}
+              className="px-4 py-2 rounded-lg bg-[#003399] text-white text-sm font-bold hover:bg-blue-800">Cuba Lagi</button>
+          </div>
+        ) : list.length === 0 ? (
           <div className="text-center py-16 text-gray-400">
             <p className="text-sm">Tiada kejohanan berdaftar.</p>
             <p className="text-xs mt-1">Hubungi pentadbir sekolah untuk setup kejohanan.</p>

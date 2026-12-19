@@ -15,6 +15,7 @@ import {
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { db } from '../../firebase/config'
+import { pastiPelayan, luarTalian } from '../../utils/bacaPelayan'
 import { noAcaraPapar } from '../../utils/acaraPaparUtils'
 import { useAuth } from '../../context/AuthContext'
 import { withPortalView } from '../../hooks/useSchoolId'
@@ -379,6 +380,8 @@ export default function CetakanHadiah() {
   // Acara (hanya yang ada_keputusan)
   const [acaraList,  setAcaraList]  = useState([])
   const [loadingAcara, setLoadingAcara] = useState(false)
+  const [ralatAcara,   setRalatAcara]   = useState('')
+  const [muatTick,     setMuatTick]     = useState(0)
 
   // Hari filter
   const [selectedHari, setSelectedHari] = useState(null)
@@ -388,6 +391,7 @@ export default function CetakanHadiah() {
   const [finalHeat,   setFinalHeat]   = useState(null)
   const [allHeats,    setAllHeats]    = useState([])
   const [loadingHeat, setLoadingHeat] = useState(false)
+  const [ralatHeat,   setRalatHeat]   = useState('')
 
   // Config
   const [sekolahMap,  setSekolahMap]  = useState({})
@@ -431,7 +435,9 @@ export default function CetakanHadiah() {
   // ── Load senarai kejohanan ────────────────────────────────────────────────
 
   useEffect(() => {
+    setRalatAcara('')
     getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan'), orderBy('tarikhMula', 'desc')))
+      .then(pastiPelayan)
       .then(snap => {
         const list = snap.docs.map(d => ({ id: d.id, ...d.data() }))
         setKejList(list)
@@ -439,19 +445,21 @@ export default function CetakanHadiah() {
         const aktif = list.find(k => k.isAktif) || list[0]
         if (aktif) { setSelKejId(aktif.id); setKejohananData(aktif) }
       })
-  }, [])
+      .catch(e => setRalatAcara(luarTalian(e) ? e.message : 'Gagal memuatkan kejohanan.'))
+  }, [muatTick])
 
   // ── Load acara bila kejohanan tukar ──────────────────────────────────────
 
   useEffect(() => {
     if (!selKejId) return
     setAcaraList([]); setSelAcara(null); setFinalHeat(null)
-    setLoadingAcara(true)
+    setLoadingAcara(true); setRalatAcara('')
 
     getDocs(query(
       collection(db, 'tenants', schoolId, 'kejohanan', selKejId, 'acara'),
       where('statusAcara', '==', 'ada_keputusan')
     ))
+      .then(pastiPelayan)  // luar talian → ralat, bukan "Tiada acara selesai" palsu
       .then(snap => {
         const list = snap.docs
           .map(d => ({ id: d.id, ...d.data() }))
@@ -463,19 +471,20 @@ export default function CetakanHadiah() {
           setSelectedHari(hariUnik[0] || null)
         }
       })
+      .catch(e => setRalatAcara(luarTalian(e) ? e.message : 'Gagal memuatkan senarai acara.'))
       .finally(() => setLoadingAcara(false))
-  }, [selKejId])
+  }, [selKejId, muatTick])
 
   // ── Load heat bila acara dipilih ─────────────────────────────────────────
 
   const loadHeat = useCallback(async (acara) => {
     if (!acara || !selKejId) return
-    setFinalHeat(null); setAllHeats([]); setLoadingHeat(true)
+    setFinalHeat(null); setAllHeats([]); setLoadingHeat(true); setRalatHeat('')
     try {
       const aceraKey = acara.aceraId || acara.id
-      const hSnap = await getDocs(
+      const hSnap = pastiPelayan(await getDocs(
         query(collection(db, 'tenants', schoolId, 'kejohanan', selKejId, 'heat'), where('aceraId', '==', aceraKey))
-      )
+      ))
       const heats = hSnap.docs.map(d => ({ id: d.id, ...d.data() }))
       setAllHeats(heats)
       // Cari final heat: fasa='final'|'terus_final' atau last heat
@@ -483,6 +492,8 @@ export default function CetakanHadiah() {
         || heats[heats.length - 1]
         || null
       setFinalHeat(fh)
+    } catch (e) {
+      setRalatHeat(luarTalian(e) ? e.message : 'Gagal memuatkan heat.')
     } finally {
       setLoadingHeat(false)
     }
@@ -645,7 +656,14 @@ export default function CetakanHadiah() {
             {loadingAcara && (
               <p className="text-center text-xs text-gray-400 py-8">Memuatkan...</p>
             )}
-            {!loadingAcara && acaraHari.length === 0 && (
+            {!loadingAcara && ralatAcara && (
+              <div className="text-center py-8 px-4 space-y-2">
+                <p className="text-xs text-red-600">{ralatAcara}</p>
+                <button onClick={() => setMuatTick(t => t + 1)}
+                  className="px-3 py-1.5 rounded-lg bg-[#003399] text-white text-xs font-bold hover:bg-blue-800">Cuba Lagi</button>
+              </div>
+            )}
+            {!loadingAcara && !ralatAcara && acaraHari.length === 0 && (
               <p className="text-center text-xs text-gray-400 py-8">
                 {acaraList.length === 0 ? 'Tiada acara selesai' : 'Tiada hasil carian'}
               </p>
@@ -765,7 +783,14 @@ export default function CetakanHadiah() {
               )}
 
               {/* Tiada heat */}
-              {!loadingHeat && !finalHeat && (
+              {!loadingHeat && ralatHeat && (
+                <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-center space-y-2">
+                  <p className="text-sm text-red-600">{ralatHeat}</p>
+                  <button onClick={() => loadHeat(selAcara)}
+                    className="px-3 py-1.5 rounded-lg bg-[#003399] text-white text-xs font-bold hover:bg-blue-800">Cuba Lagi</button>
+                </div>
+              )}
+              {!loadingHeat && !ralatHeat && !finalHeat && (
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-center">
                   <p className="text-sm text-amber-700">Tiada heat dijumpai untuk acara ini.</p>
                 </div>

@@ -45,8 +45,9 @@ import { senaraiKategoriLayak } from './kategoriUtils'
 import { acaraIsKumpulan, hadRelay, semakKuotaJantina } from './hadAcaraUtils'
 import {
   collection, query, where,
-  getDocs, getDoc, doc, getCountFromServer,
+  getDoc, doc, getCountFromServer,
 } from 'firebase/firestore'
+import { getDocsPelayan } from './bacaPelayan'
 import { idAtlet, medanCariAtlet } from './atletIdUtils'
 
 // ─── Path Helpers ─────────────────────────────────────────────────────────────
@@ -110,7 +111,7 @@ function tambahMinit(masa, minit) {
 
 async function gate1_hadAcaraAtlet(schoolId, kunci, kejohananId, acaraBaruIsIndividu, tarikhLahir, jantina, tahunKejohanan, kategoriIdAcara = null) {
   // ── Cari kategori atlet dari tarikhLahir+jantina ──────────────────────────
-  const kategoriSnap = await getDocs(katCol(schoolId, kejohananId))
+  const kategoriSnap = await getDocsPelayan(katCol(schoolId, kejohananId))
   const semuaKategori = kategoriSnap.docs.map(d => ({ kod: d.id, ...d.data() }))
 
   const tKej = Number(tahunKejohanan) || new Date().getFullYear()
@@ -141,7 +142,7 @@ async function gate1_hadAcaraAtlet(schoolId, kunci, kejohananId, acaraBaruIsIndi
   const hadBeregu   = katDoc.exists() ? (katDoc.data().hadAcaraBeregu   ?? 2) : 2
 
   // ── Semak pendaftaran atlet dalam kejohanan ini ───────────────────────────
-  const pendSnap = await getDocs(
+  const pendSnap = await getDocsPelayan(
     pendAtletQuery(schoolId, kejohananId, kunci)
   )
 
@@ -203,13 +204,13 @@ async function gate2_hadAtletSekolah(schoolId, kodSekolah, aceraId, kejohananId)
   // — hadRelay() (hadAcaraUtils). Relay Terbuka pilih kategori dari kategoriTerbuka.
   let hadPerSekolah = aData.hadAtletPerSekolah ?? 2
   if (aData.jenisAcara === 'relay') {
-    const katSnap = await getDocs(katCol(schoolId, kejohananId))
+    const katSnap = await getDocsPelayan(katCol(schoolId, kejohananId))
     const kategoriList = katSnap.docs.map(d => ({ kod: d.id, ...d.data() }))
     hadPerSekolah = hadRelay(aData, kategoriList).total
   }
 
   // Semak bilangan atlet yang sudah daftar acara ini
-  const pendSnap = await getDocs(
+  const pendSnap = await getDocsPelayan(
     query(pendCol(schoolId, kejohananId), where('kodSekolah', '==', kodSekolah))
   )
 
@@ -238,7 +239,7 @@ async function gate2_hadAtletSekolah(schoolId, kodSekolah, aceraId, kejohananId)
 //   - Gate 3 (umur) diskip untuk kategori override
 
 async function gateOverrideKategori(schoolId, kunci, aceraId, kejohananId, kategoriId) {
-  const pendSnap = await getDocs(
+  const pendSnap = await getDocsPelayan(
     pendAtletQuery(schoolId, kejohananId, kunci)
   )
   if (pendSnap.empty) return { valid: true, override: null }
@@ -367,7 +368,7 @@ async function gate5_kategoriSekolah() {
 // ─── GATE 6 — Duplikasi ───────────────────────────────────────────────────────
 
 async function gate6_duplikasi(schoolId, kunci, aceraId, kejohananId) {
-  const pendSnap = await getDocs(
+  const pendSnap = await getDocsPelayan(
     pendAtletQuery(schoolId, kejohananId, kunci)
   )
 
@@ -420,7 +421,7 @@ async function gate7_konflikJadual(schoolId, kunci, aceraId, kejohananId) {
   if (startBaru === null) return { valid: true }
   const endBaru = startBaru + jadualBaru.masaJangka
 
-  const pendSnap = await getDocs(
+  const pendSnap = await getDocsPelayan(
     pendAtletQuery(schoolId, kejohananId, kunci)
   )
 
@@ -528,7 +529,7 @@ export async function validasiPendaftaran({
     const kategoriTerbuka = acaraBaruData.kategoriTerbuka || []
     if (kategoriTerbuka.length > 0) {
       // Ada senarai kat — semak atlet dalam senarai
-      const kategoriSnap = await getDocs(katCol(schoolId, kejohananId))
+      const kategoriSnap = await getDocsPelayan(katCol(schoolId, kejohananId))
       const semuaKategori = kategoriSnap.docs.map(d => ({ kod: d.id, ...d.data() }))
       const tKej = Number(tahunKejohanan) || new Date().getFullYear()
       const candidates = (tarikhLahir && jantina)
@@ -571,7 +572,7 @@ export async function validasiPendaftaran({
   // GATE KUOTA — acara campuran individu: maks L / P setiap sekolah (acara.kuotaJantina).
   // Relay disemak pada komposisi pasukan (PengurusDashboard), bukan per atlet.
   if (acaraBaruData.kuotaJantina && !acaraIsKumpulan(acaraBaruData)) {
-    const pendSek = await getDocs(query(pendCol(schoolId, kejohananId), where('kodSekolah', '==', kodSekolah)))
+    const pendSek = await getDocsPelayan(query(pendCol(schoolId, kejohananId), where('kodSekolah', '==', kodSekolah)))
     const sediaAda = pendSek.docs.map(d => d.data())
       .filter(p => (p.acaraIds || []).includes(aceraId) && idAtlet(p) !== idAtlet(kunci))
       .map(p => p.jantina)
@@ -613,7 +614,7 @@ export async function validasiPendaftaran({
 export async function dapatSlotAcara(schoolId, kodSekolah, aceraId, kejohananId) {
   const [acaraDoc, pendSnap] = await Promise.all([
     getDoc(acaraPath(schoolId, kejohananId, aceraId)),
-    getDocs(
+    getDocsPelayan(
       query(pendCol(schoolId, kejohananId), where('kodSekolah', '==', kodSekolah))
     ),
   ])

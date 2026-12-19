@@ -30,6 +30,7 @@ import { kiraKategori, senaraiKategoriLayak, padanJantina, warnaBadgeKategori } 
 import { acaraIsKumpulan, hadRelay, sahSaizPasukan, teksSaizPasukan, semakKuotaJantina, teksKuotaJantina } from '../../utils/hadAcaraUtils'
 import { bibSeterusnya, prefixBib } from '../../utils/bibUtils'
 import { tempahBib, semakBibBertindih, mesejBibBertindih } from '../../utils/bibTempah'
+import { getDocsPelayan, pastiPelayan } from '../../utils/bacaPelayan'
 import { kemasKelas, semakKelasUmur } from '../../utils/kelasUtils'
 import { buangLajurBib } from '../../utils/startListPdfUtils'
 import { bacaModTenant, MOD_RUMAH } from '../../utils/modTenant'
@@ -401,7 +402,7 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
       const bibChanged = isEdit && initial?.noBib !== finalBib
       const kelasBaru  = kemasKelas(form.kelas) || null
       if (isEdit && kejohananId && (form.nama?.trim() || bibChanged || kelasBaru !== (initial?.kelas || null))) {
-        const pendSnap = await getDocs(
+        const pendSnap = await getDocsPelayan(
           collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran')
         )
         const batch2 = writeBatch(db)
@@ -1429,7 +1430,7 @@ function DaftarModal({ acara, schoolId, kejohanan, atletSekolah, pendaftaranList
       const bibPfx = sekolahDataLive.bibPrefix || atletSekolah[0]?.kodSekolah || 'BIB'
       const bibFmt = Number(sekolahDataLive.bibFormat) || 3
 
-      const pendSnap = await getDocs(
+      const pendSnap = await getDocsPelayan(
         collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran')
       )
       const noBibSedia  = pendSnap.docs.map(d => d.data().noBib).filter(Boolean)
@@ -2034,7 +2035,7 @@ function PilihAcaraAtletModal({ atlet, schoolId, kejohanan, tahunKej, kategoriLi
           const skl    = sekolahSnap.exists() ? sekolahSnap.data() : {}
           const bibPfx = skl.bibPrefix || atlet.kodSekolah || 'BIB'
           const bibFmt = Number(skl.bibFormat) || 3
-          const pendSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran'))
+          const pendSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'pendaftaran'))
           const senaraiNoBib = pendSnap.docs.map(d => d.data().noBib).filter(Boolean)
           const counterRef = doc(db, 'tenants', schoolId, 'pendaftaran_counter', `${kejId}_${atlet.kodSekolah}`)
           await runTransaction(db, async tx => {
@@ -2230,8 +2231,8 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
     try {
       // Load atlet + pendaftaran sekolah ini
       const [atletSnap, pendSnap] = await Promise.all([
-        getDocs(query(collection(db, 'tenants', schoolId, 'atlet'), where('kodSekolah', '==', kodSekolah))),
-        getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran'), where('kodSekolah', '==', kodSekolah))),
+        getDocsPelayan(query(collection(db, 'tenants', schoolId, 'atlet'), where('kodSekolah', '==', kodSekolah))),
+        getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran'), where('kodSekolah', '==', kodSekolah))),
       ])
       // Batch delete — max 500 per batch
       const allRefs = [
@@ -2820,9 +2821,9 @@ function TabDaftar({ schoolId, kodSekolah, sekolahData, kejohanan, tahunKej, kat
                       // ── Preload SEMUA data sekali — tiada Firestore reads dalam loop ──
                       const [sekolahSnap, pendSnap, counterSnap, heatSnap] = await Promise.all([
                         getDoc(doc(db, 'tenants', schoolId, 'sekolah', atletSekolah[0]?.kodSekolah || '')),
-                        getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'pendaftaran'), where('kodSekolah', '==', kodSekolah))),
+                        getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'pendaftaran'), where('kodSekolah', '==', kodSekolah))),
                         getDoc(doc(db, 'tenants', schoolId, 'pendaftaran_counter', `${kejohanan.id}_${atletSekolah[0]?.kodSekolah || ''}`)),
-                        getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'heat'), where('aceraId', '==', aceraId))),
+                        getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'heat'), where('aceraId', '==', aceraId))),
                       ])
 
                       // GATE 8 — heat sudah dijana?
@@ -3469,12 +3470,13 @@ export default function PengurusDashboard() {
       const sklSnap = await getDoc(doc(db, 'tenants', schoolId, 'sekolah', kodSekolah))
       if (sklSnap.exists()) setSekolahData({ id: sklSnap.id, ...sklSnap.data() })
 
-      const kejSnap = await getDocs(
+      // pastiPelayan: luar talian → ralat + Cuba Lagi, bukan "tiada kejohanan" / senarai kosong palsu
+      const kejSnap = pastiPelayan(await getDocs(
         query(
           collection(db, 'tenants', schoolId, 'kejohanan'),
           where('statusKejohanan', 'in', ['aktif', 'persediaan'])
         )
-      )
+      ))
       if (kejSnap.empty) {
         setKejohanan(null); setAcaraList([]); setPendaftaranList([])
         setKategoriList([]); setAtletSekolah([])
@@ -3484,12 +3486,12 @@ export default function PengurusDashboard() {
       const kej    = { id: kejDoc.id, ...kejDoc.data() }
       setKejohanan(kej)
 
-      const [acaraSnap, pendSnap, katSnap, atletSnap] = await Promise.all([
+      const [acaraSnap, pendSnap, katSnap, atletSnap] = (await Promise.all([
         getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kej.id, 'acara')),
         getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kej.id, 'pendaftaran'), where('kodSekolah', '==', kodSekolah))),
         getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kej.id, 'kategori')),
         getDocs(query(collection(db, 'tenants', schoolId, 'atlet'), where('kodSekolah', '==', kodSekolah))),
-      ])
+      ])).map(pastiPelayan)
 
       setAcaraList(acaraSnap.docs.map(d => ({ id: d.id, aceraId: d.id, ...d.data() })))
       setPendaftaranList(pendSnap.docs.map(d => ({ id: d.id, ...d.data() })))
@@ -3573,7 +3575,7 @@ export default function PengurusDashboard() {
   const refreshPend = useCallback(async () => {
     if (!schoolId || !kejohanan?.id) return
     try {
-      const snap = await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'pendaftaran'), where('kodSekolah', '==', kodSekolah)))
+      const snap = pastiPelayan(await getDocs(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohanan.id, 'pendaftaran'), where('kodSekolah', '==', kodSekolah))))
       setPendaftaranList(snap.docs.map(d => ({ id: d.id, ...d.data() })))
     } catch (e) { console.error('refreshPend:', e) }
   }, [schoolId, kejohanan])
@@ -3581,7 +3583,7 @@ export default function PengurusDashboard() {
   const refreshAtlet = useCallback(async () => {
     if (!schoolId || !kodSekolah) return
     try {
-      const snap = await getDocs(query(collection(db, 'tenants', schoolId, 'atlet'), where('kodSekolah', '==', kodSekolah)))
+      const snap = pastiPelayan(await getDocs(query(collection(db, 'tenants', schoolId, 'atlet'), where('kodSekolah', '==', kodSekolah))))
       const data = snap.docs.map(d => ({ id: d.id, ...d.data() }))
       data.sort((a, b) => (a.nama || '').localeCompare(b.nama || '', 'ms'))
       setAtletSekolah(data)
@@ -4228,7 +4230,14 @@ export default function PengurusDashboard() {
         )}
       </div>
 
-      {!kejohanan && !loading && (
+      {fetchErr && !loading && (
+        <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-xs text-red-700 flex items-center justify-between gap-3">
+          <span>{fetchErr}</span>
+          <button onClick={fetchAll} className="shrink-0 px-3 py-1.5 rounded-lg bg-red-600 text-white font-bold hover:bg-red-700">Cuba Lagi</button>
+        </div>
+      )}
+
+      {!kejohanan && !loading && !fetchErr && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-800">
           Tiada kejohanan aktif. Hubungi pentadbir untuk aktifkan kejohanan.
         </div>

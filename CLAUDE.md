@@ -15,7 +15,15 @@ doc `tetapan/pendaftaran` → wajib KP). Cara: Admin → Tetapan → Pendaftaran
    selesai. Live guna HTTP/2 → tiada had ini. Uji emulator: buka ≤2 tab aplikasi serentak.
    StartList kini ada status muat (`muatAcara` memuat/siap/ralat + Cuba Lagi). PENTING: `getDocs`
    luar talian pulang cache KOSONG (bukan ralat) → semak `snap.metadata.fromCache` (dulu "Tiada acara."
-   palsu bila internet padang lemah — boleh berlaku di LIVE). Halaman lain belum disemak corak ini.
+   palsu bila internet padang lemah — boleh berlaku di LIVE).
+   **Luar talian SIAP 2026-12-19 (BELUM commit/deploy):** `utils/bacaPelayan.js` — `getDocsPelayan(q)`
+   (getDocsFromServer + mesej Melayu, code `unavailable`) untuk gate/rollback/semakan sebelum tulis;
+   `pastiPelayan(snap)` untuk paparan. Gate: validasiPendaftaran (semua), semakBibBertindih, acaraSimpan,
+   rollbackPostRasmi imbas medal_tally (luar talian → BALING, bukan langkau contrib), PP tulis (sync nama,
+   BIB, GATE 8 inline, padam semua), pencatat Jana Final (padam heat lama). Paparan + Cuba Lagi: pencatat
+   InputKeputusan / Dashboard / CetakanHadiah, CetakAcara, PP Dashboard (fetchAll/refresh), Sijil PP.
+   Ujian `test-baca-pelayan-e2e.mjs` 13/13 (emulator + disableNetwork). Belum: halaman admin lain, uji browser.
+   JANGAN guna `getDocs` biasa untuk bacaan yang menentukan tulis — guna `getDocsPelayan`.
 2. ~~B4/B5 BIB~~ SIAP 2026-12-19 — lihat seksyen "BIB Unik + Atomik" di bawah.
 3. F5 pilot ID murid tanpa KP (1 sekolah rumah sukan → 1 daerah).
 4. `tenants/*/users` baca awam — Fasa A deployed (indeks kodAkses, tulis users admin sahaja); **Fasa B

@@ -19,6 +19,7 @@ import jsPDF from 'jspdf'
 import {
   collection, getDocs, query, where,
 } from 'firebase/firestore'
+import { pastiPelayan } from './bacaPelayan'
 
 // ─── Label kedudukan ──────────────────────────────────────────────────────────
 
@@ -57,7 +58,7 @@ async function ambilSenaraiIndividu(db, schoolId, kejId, hadKedudukan, kodSekola
       where('kodSekolah', '==', kodSekolah),
     )
   }
-  const snap = await getDocs(q)
+  const snap = pastiPelayan(await getDocs(q))
   const senarai = []
 
   for (const docSnap of snap.docs) {
@@ -105,20 +106,20 @@ async function ambilSenaraiIndividu(db, schoolId, kejId, hadKedudukan, kodSekola
 async function ambilSenaraiRelay(db, schoolId, kejId, hadKedudukan, kodSekolah) {
   const senarai = []
   const pasukanTanpaAhli = []
-  const acaraSnap = await getDocs(
+  const acaraSnap = pastiPelayan(await getDocs(
     query(
       collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'),
       where('jenisAcara', '==', 'relay'),
     )
-  )
+  ))
 
   for (const acaraDoc of acaraSnap.docs) {
     const acara = acaraDoc.data()
     const namaAcara = acara.namaAcara || acaraDoc.id
 
-    const heatSnap = await getDocs(
+    const heatSnap = pastiPelayan(await getDocs(
       query(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'), where('aceraId', '==', acaraDoc.id))
-    )
+    ))
 
     for (const heatDoc of heatSnap.docs) {
       const heat = heatDoc.data()

@@ -4,8 +4,9 @@
  */
 
 import {
-  collection, doc, getDoc, getDocs, setDoc, writeBatch, updateDoc, serverTimestamp, limit, query,
+  collection, doc, getDoc, setDoc, writeBatch, updateDoc, serverTimestamp, limit, query,
 } from 'firebase/firestore'
+import { getDocsPelayan } from './bacaPelayan'
 import { db } from '../firebase/config'
 import { remapKunci } from './jadualUtils'
 
@@ -25,7 +26,7 @@ async function tulisBerperingkat(ops) {
  */
 export async function ciptaAcaraPembina({ schoolId, kejId, docs, kategoriList, hadKategori, templatKey, namaTemplat }) {
   const base = `tenants/${schoolId}/kejohanan/${kejId}`
-  const ada = await getDocs(query(collection(db, `${base}/acara`), limit(1)))
+  const ada = await getDocsPelayan(query(collection(db, `${base}/acara`), limit(1)))
   if (!ada.empty) throw new Error('Acara sudah wujud (mungkin dicipta dari tab lain). Muat semula halaman.')
 
   await tulisBerperingkat([
@@ -57,9 +58,9 @@ export async function simpanJadual({ schoolId, kejId, items, masaMap, peta, slot
 
   if (ubahNombor) {
     const [pend, heat, fresh] = await Promise.all([
-      getDocs(query(collection(db, `${base}/pendaftaran`), limit(1))),
-      getDocs(query(collection(db, `${base}/heat`), limit(1))),
-      getDocs(collection(db, `${base}/acara`)),
+      getDocsPelayan(query(collection(db, `${base}/pendaftaran`), limit(1))),
+      getDocsPelayan(query(collection(db, `${base}/heat`), limit(1))),
+      getDocsPelayan(collection(db, `${base}/acara`)),
     ])
     if (!pend.empty || !heat.empty) throw new Error('Pendaftaran atau heat baru sahaja wujud — nombor tidak boleh ditukar. Muat semula halaman.')
     const freshMap = Object.fromEntries(fresh.docs.map(d => [d.id, d.data()]))
@@ -116,8 +117,8 @@ export async function simpanJadual({ schoolId, kejId, items, masaMap, peta, slot
 export async function bacaAcaraBerkunci({ schoolId, kejId }) {
   const base = `tenants/${schoolId}/kejohanan/${kejId}`
   const [pend, heat] = await Promise.all([
-    getDocs(collection(db, `${base}/pendaftaran`)),
-    getDocs(collection(db, `${base}/heat`)),
+    getDocsPelayan(collection(db, `${base}/pendaftaran`)),
+    getDocsPelayan(collection(db, `${base}/heat`)),
   ])
   const ids = new Set()
   pend.docs.forEach(d => (d.data().acaraIds || []).forEach(x => ids.add(String(x))))
@@ -133,7 +134,7 @@ export async function simpanUbahMatriks({ schoolId, kejId, cipta = [], padam = [
   const base = `tenants/${schoolId}/kejohanan/${kejId}`
   const [berkunci, acaraSnap] = await Promise.all([
     bacaAcaraBerkunci({ schoolId, kejId }),
-    getDocs(collection(db, `${base}/acara`)),
+    getDocsPelayan(collection(db, `${base}/acara`)),
   ])
   const kekunci = padam.filter(id => berkunci.has(String(id)))
   if (kekunci.length) throw new Error(`Acara ${kekunci.join(', ')} baru sahaja ada pendaftaran / heat — tidak dipadam. Muat semula halaman.`)

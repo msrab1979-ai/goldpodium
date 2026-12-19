@@ -24,6 +24,7 @@ import { assignLorongFinal, detectJenisLorong, WA_LORONG_KUMPULAN_DEFAULT, deser
 import { runPostRasmi, rollbackPostRasmi, adaKeputusan, bandingTanpaMasa } from '../../utils/postRasmiUtils'
 import { bacaPetaKelas, kelasBib, namaDenganKelas, heatsDenganKelas } from '../../utils/kelasUtils'
 import { db } from '../../firebase/config'
+import { getDocsPelayan, pastiPelayan, luarTalian } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import { withPortalView } from '../../hooks/useSchoolId'
 import { bundarHT, isAcaraHT } from '../../utils/htUtils'
@@ -1341,6 +1342,8 @@ export default function PencatatInputKeputusan() {
   const [kategoriMap,   setKategoriMap]   = useState({})
   const [homeCfg,       setHomeCfg]       = useState({})
   const [loading,       setLoading]       = useState(true)
+  const [muatRalat,     setMuatRalat]     = useState('')
+  const [muatTick,      setMuatTick]      = useState(0)
   const [lorongKumpulan, setLorongKumpulan] = useState(WA_LORONG_KUMPULAN_DEFAULT)
   const [bilHeatSF,      setBilHeatSF]     = useState(2)
   const [cetakLoading,   setCetakLoading]  = useState(false)
@@ -1401,6 +1404,7 @@ export default function PencatatInputKeputusan() {
 
     async function load() {
       setLoading(true)
+      setMuatRalat('')
       try {
         const kejSnap = await getDoc(doc(db, 'tenants', schoolId, 'kejohanan', kejId))
         if (kejSnap.exists()) setKejData(kejSnap.data())
@@ -1444,12 +1448,13 @@ export default function PencatatInputKeputusan() {
           if (s.exists()) setHomeCfg(s.data())
         }).catch(() => {})
 
-        const acaraSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara'))
+        // pastiPelayan: luar talian → ralat + Cuba Lagi, bukan senarai acara kosong palsu
+        const acaraSnap = pastiPelayan(await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'acara')))
         const acaraDocs = acaraSnap.docs
           .map(d => ({ acaraId: d.id, aceraId: d.data().aceraId || d.id, ...d.data() }))
           .sort((a, b) => (a.noAcara ?? 999) - (b.noAcara ?? 999))
 
-        const heatSnap = await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'))
+        const heatSnap = pastiPelayan(await getDocs(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat')))
         const countMap = {}
         heatSnap.docs.forEach(d => {
           const h = d.data()
@@ -1479,12 +1484,13 @@ export default function PencatatInputKeputusan() {
         setAccordionOpen(openMap)
       } catch (e) {
         console.error('load error:', e)
+        setMuatRalat(luarTalian(e) ? e.message : 'Gagal memuatkan senarai acara.')
       } finally {
         setLoading(false)
       }
     }
     load()
-  }, [schoolId, kejId])
+  }, [schoolId, kejId, muatTick])
 
   // Peta kelas murid (mod rumah sahaja) — paparan sebelah nama
   useEffect(() => {
@@ -1495,10 +1501,10 @@ export default function PencatatInputKeputusan() {
 
   async function loadHeatsForAcara(acara) {
     if (!schoolId || !kejId) return []
-    const snap = await getDocs(query(
+    const snap = pastiPelayan(await getDocs(query(
       collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'),
       where('aceraId', '==', acara.aceraId)
-    ))
+    )))
     return snap.docs
       .map(d => ({ heatId: d.id, ...d.data() }))
       .sort((a, b) => (a.noHeat ?? 0) - (b.noHeat ?? 0))
@@ -1594,6 +1600,7 @@ export default function PencatatInputKeputusan() {
       if (toSelect) await selectHeat(toSelect, acara)
     } catch (e) {
       console.error('selectAcara error:', e)
+      if (luarTalian(e)) showToast(e.message, 'err', 5000)
       setHeats([])
     } finally {
       setHeatsLoading(false)
@@ -2041,7 +2048,7 @@ export default function PencatatInputKeputusan() {
       const isMass       = selectedAcara.jenisAcara === 'mass_start'
 
       // Padam heat lama untuk acara seterusnya
-      const oldHeats = await getDocs(query(
+      const oldHeats = await getDocsPelayan(query(
         collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'),
         where('aceraId', '==', nextAcaraId)
       ))
@@ -2115,7 +2122,7 @@ export default function PencatatInputKeputusan() {
       const nextAcara = acaraList.find(a => String(a.noAcara || a.aceraId || a.id) === String(finalDijanaKe))
       if (!nextAcara) { showToast('Acara seterusnya tidak dijumpai.', 'err', 4000); return }
       const nextAcaraId = nextAcara.aceraId || nextAcara.id
-      const heatSnap = await getDocs(query(
+      const heatSnap = await getDocsPelayan(query(
         collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'),
         where('aceraId', '==', nextAcaraId)
       ))
@@ -2689,6 +2696,12 @@ export default function PencatatInputKeputusan() {
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
               </svg>
               <span className="text-sm">Memuatkan…</span>
+            </div>
+          ) : muatRalat ? (
+            <div className="flex flex-col items-center justify-center py-16 gap-3 px-6 text-center">
+              <p className="text-sm text-red-600">{muatRalat}</p>
+              <button onClick={() => setMuatTick(t => t + 1)}
+                className="px-4 py-2 rounded-lg bg-[#003399] text-white text-sm font-bold hover:bg-blue-800">Cuba Lagi</button>
             </div>
           ) : search ? (
             /* ── Mod Carian ── */

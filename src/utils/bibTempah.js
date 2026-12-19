@@ -7,7 +7,8 @@
  * sekolah ditukar, kiraan bermula semula dari BIB sedia ada. Nombor TIDAK diguna semula.
  */
 
-import { collection, doc, getDocs, query, runTransaction, serverTimestamp, where } from 'firebase/firestore'
+import { collection, doc, query, runTransaction, serverTimestamp, where } from 'firebase/firestore'
+import { getDocsPelayan } from './bacaPelayan'
 import { db } from '../firebase/config'
 import { janaBibBerturut, nomborBibTertinggi, prefixBib } from './bibUtils'
 
@@ -35,7 +36,7 @@ export async function semakBibBertindih(schoolId, senaraiBib = [], idDikecualika
   const kecuali = new Set(idDikecualikan)
   const hasil = []
   for (let i = 0; i < unik.length; i += 30) {
-    const snap = await getDocs(query(collection(db, 'tenants', schoolId, 'atlet'), where('noBib', 'in', unik.slice(i, i + 30))))
+    const snap = await getDocsPelayan(query(collection(db, 'tenants', schoolId, 'atlet'), where('noBib', 'in', unik.slice(i, i + 30))))
     snap.docs.forEach(d => {
       if (kecuali.has(d.id)) return
       hasil.push({ noBib: d.data().noBib, id: d.id, kodSekolah: d.data().kodSekolah || '' })
