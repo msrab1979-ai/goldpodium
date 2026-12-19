@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { collection, doc, getDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, Timestamp, writeBatch } from 'firebase/firestore'
+import { collection, doc, getDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, Timestamp, writeBatch, query, where } from 'firebase/firestore'
 import { db } from '../../firebase/config'
 import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { createAdminAccount, hantarResetPassword, kemaskiniMaklumatSekolah, tukarSlugSekolah, tukarEmelAdmin } from '../../firebase/auth'
@@ -38,6 +38,20 @@ async function padamKoleksi(...path) {
 }
 
 // toleran=true: subkoleksi gagal dilangkau (log) — perangai asal laluan "Padam"
+// Doc akar users/{uid} admin tenant (role admin/teacher, schoolId = sid) — dulu tertinggal
+// selepas padam. Akaun Firebase Auth TIDAK boleh dipadam dari klien (perlu Admin SDK/server);
+// tanpa doc users, akaun itu tidak boleh log masuk lagi (loginWithEmail: "User record not found").
+async function padamPenggunaAkarTenant(sid) {
+  const snap = await getDocsPelayan(query(collection(db, 'users'), where('schoolId', '==', sid)))
+  const calon = snap.docs.filter(d => d.data().role !== 'superadmin')
+  for (let i = 0; i < calon.length; i += 400) {
+    const batch = writeBatch(db)
+    calon.slice(i, i + 400).forEach(d => batch.delete(d.ref))
+    await batch.commit()
+  }
+  return calon.length
+}
+
 async function padamDataTenant(sid, toleran = false) {
   for (const col of SUBKOL_TENANT) {
     try {
@@ -71,6 +85,7 @@ function ModalDataReset({ sekolah, onTutup, onSelesai }) {
     setSedang(true); setRalat('')
     try {
       await padamDataTenant(sid)
+      await padamPenggunaAkarTenant(sid)
       await deleteDoc(doc(db, 'tenants', sid))
       if (sekolah.slug) await deleteDoc(doc(db, 'slugIndex', sekolah.slug)).catch(() => {})
       setSelesai('hard')
@@ -929,13 +944,14 @@ export default function SuperadminPanel() {
 
       // Padam subcollection utama (Firestore tidak auto-delete subcollection)
       await padamDataTenant(sid, true)
+      await padamPenggunaAkarTenant(sid).catch(e => console.warn('padam users akar:', e))
       await deleteDoc(doc(db, 'tenants', sid))
       if (s.slug) await deleteDoc(doc(db, 'slugIndex', s.slug)).catch(() => {})
       setSekolah(list => list.filter(x => x.id !== sid))
 
       // Papar arahan padam Firebase Auth
       if (emelAdmin) {
-        alert(`✅ Data Firestore "${s.namaSekolah}" berjaya dipadam.\n\n⚠️ LANGKAH TAMBAHAN:\nAkaun Firebase Auth masih wujud.\nSila padam akaun ini dari Firebase Console:\n\n📧 ${emelAdmin}\n\n(Console → Authentication → cari emel → padam)`)
+        alert(`✅ "${s.namaSekolah}" berjaya dipadam. Akaun ${emelAdmin} tidak lagi boleh log masuk.\n\nℹ️ Emel ini masih "berdaftar" di Firebase Authentication — jika mahu guna emel SAMA untuk sekolah baharu, padam di Firebase Console → Authentication → cari emel → Delete account.`)
       }
     } catch (err) { console.error('padamSekolah error:', err); alert('Gagal padam: ' + (err?.message || err)) }
     setMuatTurunTindakan(null)
