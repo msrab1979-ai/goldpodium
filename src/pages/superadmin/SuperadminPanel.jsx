@@ -12,13 +12,16 @@ import { setViewPortal, clearViewPortal } from '../../hooks/useSchoolId'
 // Firestore tidak auto-padam subkoleksi. Batch dihadkan 500 tulisan → padam berpecah.
 // `sessions` tidak disenaraikan: hanya pemilik sesi boleh baca (luput sendiri via TTL).
 const SUBKOL_TENANT = ['kejohanan', 'atlet', 'sekolah', 'pinPP', 'kodAkses', 'rekod', 'rekod_sejarah',
-  'users', 'login_attempts', 'pendaftaran_counter', 'tetapan', '_private', 'kategori']
+  'users', 'login_attempts', 'pendaftaran_counter', 'tetapan', '_private', 'kategori',
+  'teachers', 'athletes', 'events', 'results']   // 4 terakhir: data modul lama (AdminPanel)
+// `langganan_sejarah` SENGAJA dikekalkan — rekod bayaran (Tab Akaun superadmin).
 
 // Koleksi tanpa rules (default deny) tidak boleh dibaca superadmin — dan klien pun tidak boleh
 // menulisnya, jadi tiada data untuk dipadam. Dulu satu koleksi begini menggagalkan Hard Delete.
 const ditolakRules = e => e?.code === 'permission-denied'
 const SUBKOL_KEJ = ['acara', 'heat', 'pendaftaran', 'jadual', 'jadualKhas', 'jadual_khas', 'kategori', 'tetapan',
-  'pengesahan', 'medal_tally', 'mata_olahragawan']
+  'pengesahan', 'medal_tally', 'mata_olahragawan', 'pilihan_olahragawan', 'anugerah_custom', 'bantahan',
+  'pendaftaran_counter', 'keputusan', 'laporan', 'medal', 'startlist']
 
 async function padamDocs(refs) {
   for (let i = 0; i < refs.length; i += 450) {
