@@ -61,6 +61,18 @@ tenant `t_e2e` slug `e2e`, 2 sekolah SKA/SKB, 12 murid (6 KP + 6 ID), acara 101/
 `binaDocAcara`; kej perlu `createdAt` untuk SchoolLanding. Tab Chrome baharu TIDAK kongsi login (per-tab).
 Claude TIDAK taip kata laluan/PIN sebenar di live — uji live perlu user log masuk dalam tab kumpulan Claude.
 
+## Superadmin — Google SAHAJA (deployed 2026-12-20, 60afa41 · 9ff8a7e · 08a260d — user uji LULUS)
+- Rules `isEmelSuperadmin()`: token emel `msrab1979@gmail.com` + `email_verified` + provider `google.com`.
+  `isSuperadmin()`/`canReadSchool` superadmin perlukannya. Kata laluan superadmin DITOLAK rules.
+- Lubang ditutup: dulu SESIAPA log masuk (termasuk anon PP) boleh cipta `users/{uid}` role superadmin;
+  admin tenant boleh set role superadmin. Kini create = emel superadmin sahaja; admin tak boleh set superadmin.
+- UI `/login`: butang "Log masuk dengan Google" (`loginSuperadminGoogle`, auth.js). Borang emel+kata laluan
+  tolak superadmin (`superadmin-google`). Admin tenant kekal emel+kata laluan.
+- **Skrip `fix-*.mjs` / `migrasi-*.mjs` yang log masuk superadmin guna `ADMIN_PASSWORD` TIDAK lagi berfungsi**
+  — guna tab Chrome superadmin (SDK gstatic, macam migrasi Fasa B) atau ubah skrip.
+- Ujian rules: token superadmin `{ email, email_verified: true, firebase: { sign_in_provider: 'google.com' } }`.
+  Tiada Kod Kecemasan (perlu Cloud Functions) — Google gagal = pulih via Firebase Console.
+
 ## Login Pencatat Tanpa Baca `users` — Fasa A deployed, Fasa B MENUNGGU USER (2026-12-19)
 Masalah: `tenants/*/users` (kodAkses + pinHash PBKDF2) baca awam → PIN boleh dibrute luar talian.
 Lubang kedua (DITUTUP Fasa A): `users` write = `canWriteTenant` → sesi PP/pencatat boleh tukar
