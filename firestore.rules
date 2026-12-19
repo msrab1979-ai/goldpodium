@@ -269,6 +269,12 @@ service cloud.firestore {
       allow write: if isSuperadmin() || isAdminOfSchool(schoolId);
     }
 
+    // PIN Pengurus Pasukan — PERIBADI (dulu pinHash dalam sekolah/{kod} yang dibaca awam).
+    // Rules sesi PP membandingnya (fasa B). Baca/tulis admin/superadmin sahaja.
+    match /tenants/{schoolId}/pinPP/{kod} {
+      allow read, write: if isSuperadmin() || isAdminOfSchool(schoolId);
+    }
+
     // Indeks log masuk pencatat: kodAkses → { userDocId, nama, role, isAktif } — TIADA rahsia.
     // `get` sahaja untuk awam (perlu tahu kod akses tepat); senarai/tulis admin sahaja.
     match /tenants/{schoolId}/kodAkses/{kod} {

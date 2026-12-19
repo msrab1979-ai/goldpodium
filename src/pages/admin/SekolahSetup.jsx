@@ -5,7 +5,7 @@
 
 import { useState, useEffect } from 'react'
 import {
-  collection, getDoc, doc, setDoc, updateDoc, deleteDoc, deleteField,
+  collection, getDoc, doc, setDoc, updateDoc, deleteField,
   serverTimestamp, query, orderBy, writeBatch, where, limit,
 } from 'firebase/firestore'
 // Firebase Auth tidak digunakan lagi untuk sekolah — login via Firestore PIN check
@@ -14,6 +14,7 @@ import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import PasswordInput from '../../components/ui/PasswordInput'
 import { hashPin } from '../../utils/hashPin'
+import { refPinPP, dataPinPP, medanPinSekolah } from '../../utils/pinPP'
 import { prefixBertindih, ralatPrefixImport } from '../../utils/bibUtils'
 import {
   MOD_RUMAH, MOD_SEKOLAH, JENIS_RUMAH, WARNA_RUMAH, istilah, setCacheMod,
@@ -230,8 +231,8 @@ function ImportSekolahModal({ onClose, onDone, schoolId }) {
     const CHUNK = 500
 
     try {
-      for (let i = 0; i < toImport.length; i += CHUNK) {
-        const chunk = toImport.slice(i, i + CHUNK)
+      for (let i = 0; i < toImport.length; i += CHUNK / 2) {
+        const chunk = toImport.slice(i, i + CHUNK / 2)   // 2 tulis setiap sekolah (sekolah + pinPP)
 
         // R7: hash semua PIN dahulu (async) sebelum batch
         const chunkWithHash = await Promise.all(chunk.map(async ({ data: r, _pin }) => {
@@ -256,11 +257,12 @@ function ImportSekolahModal({ onClose, onDone, schoolId }) {
             bibPrefix:   r.bibPrefix.toString().trim().toUpperCase(),
             bibMula:     Number(r.bibMula) || 1,
             bibFormat:   bf,
-            pinHash:     ph,   // R7: simpan hash, bukan plain text
+            ...medanPinSekolah(ph),   // R7: simpan hash, bukan plain text
             isAktif:     true,
             updatedAt:   serverTimestamp(),
             // createdAt TIDAK disertakan — merge kekal nilai asal bagi sekolah sedia ada
           }, { merge: true })
+          batch.set(refPinPP(schoolId, kod), dataPinPP(ph))
         })
 
         try {
@@ -566,7 +568,9 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
       if (!isEdit) {
         // ── TAMBAH BARU — hash PIN sebelum simpan ────────────────────────────
         const ph = await hashPin(form.pin)
-        await setDoc(doc(db, 'tenants', schoolId, 'sekolah', kodBaru), {
+        const batch = writeBatch(db)
+        batch.set(refPinPP(schoolId, kodBaru), dataPinPP(ph))
+        batch.set(doc(db, 'tenants', schoolId, 'sekolah', kodBaru), {
           kodSekolah:  kodBaru,
           namaSekolah: form.namaSekolah.trim(),
           kategori:    form.kategori,
@@ -576,11 +580,12 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
           bibPrefix:   form.bibPrefix.trim().toUpperCase(),
           bibMula:     Number(form.bibMula) || 1,
           bibFormat:   Number(form.bibFormat) || 3,
-          pinHash:     ph,    // R7: simpan hash sahaja
+          ...medanPinSekolah(ph),    // R7: simpan hash sahaja
           ...dataWarna,
           isAktif:     true,
           createdAt:   serverTimestamp(),
         })
+        await batch.commit()
 
       } else if (kodBerubah) {
         // ── EDIT + KOD BERUBAH — pindah dokumen, hash PIN baru jika ada ─────
@@ -588,7 +593,7 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
         // Guna pinHash baru jika PIN diubah, kekal pinHash lama jika tidak
         const pinHashAktif = form.pin
           ? await hashPin(form.pin)
-          : (dataLama?.pinHash || null)
+          : (dataLama?.pinHash || (await getDoc(refPinPP(schoolId, kodLama))).data()?.pinHash || null)
 
         const { pin: _drop, ...dataLamaBersih } = dataLama || {}  // buang plain pin lama
         const batch = writeBatch(db)
@@ -603,11 +608,13 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
           bibPrefix:   form.bibPrefix.trim().toUpperCase(),
           bibMula:     Number(form.bibMula) || 1,
           bibFormat:   Number(form.bibFormat) || 3,
-          pinHash:     pinHashAktif,  // R7: hash sahaja
+          ...medanPinSekolah(pinHashAktif),  // R7: hash sahaja
           ...dataWarna,
           updatedAt:   serverTimestamp(),
         })
         batch.delete(doc(db, 'tenants', schoolId, 'sekolah', kodLama))
+        if (pinHashAktif) batch.set(refPinPP(schoolId, kodBaru), dataPinPP(pinHashAktif))
+        batch.delete(refPinPP(schoolId, kodLama))
         await batch.commit()
 
       } else {
@@ -625,11 +632,15 @@ function SekolahModal({ initial, onClose, onSaved, jenisList = KATEGORI_LIST_FAL
           updatedAt:   serverTimestamp(),
         }
         // PIN berubah — hash dan simpan, buang plain pin lama
+        const batch = writeBatch(db)
         if (form.pin) {
-          updateData.pinHash = await hashPin(form.pin)
-          updateData.pin     = deleteField()
+          const ph = await hashPin(form.pin)
+          Object.assign(updateData, medanPinSekolah(ph))
+          updateData.pin = deleteField()
+          batch.set(refPinPP(schoolId, kodLama), dataPinPP(ph))
         }
-        await updateDoc(doc(db, 'tenants', schoolId, 'sekolah', kodLama), updateData)
+        batch.update(doc(db, 'tenants', schoolId, 'sekolah', kodLama), updateData)
+        await batch.commit()
       }
 
       onSaved()
@@ -863,11 +874,14 @@ function ResetPinModal({ sekolah, onClose, onSaved, schoolId }) {
     setErr('')
     try {
       const ph = await hashPin(pin)
-      await updateDoc(doc(db, 'tenants', schoolId, 'sekolah', sekolah.kodSekolah), {
-        pinHash:   ph,
+      const batch = writeBatch(db)
+      batch.set(refPinPP(schoolId, sekolah.kodSekolah), dataPinPP(ph))
+      batch.update(doc(db, 'tenants', schoolId, 'sekolah', sekolah.kodSekolah), {
+        ...medanPinSekolah(ph),
         pin:       deleteField(),   // buang plain text jika ada
         updatedAt: serverTimestamp(),
       })
+      await batch.commit()
       onSaved()
       onClose()
     } catch (e) {
@@ -1229,7 +1243,7 @@ function CiptaRumahPantas({ schoolId, sedia, prefixSedia = [], onSiap }) {
       const out = []
       const batch = writeBatch(db)
       for (let i = 0; i < sah.length; i++) {
-        const r = sah[i], kod = kods[i], pin = janaPin()
+        const r = sah[i], kod = kods[i], pin = janaPin(), ph = await hashPin(pin)
         batch.set(doc(db, 'tenants', schoolId, 'sekolah', kod), {
           kodSekolah:  kod,
           namaSekolah: r.nama.trim().toUpperCase(),
@@ -1241,10 +1255,11 @@ function CiptaRumahPantas({ schoolId, sedia, prefixSedia = [], onSiap }) {
           bibPrefix:   prefixs[i],
           bibMula:     1,
           bibFormat:   3,
-          pinHash:     await hashPin(pin),
+          ...medanPinSekolah(ph),
           isAktif:     true,
           createdAt:   serverTimestamp(),
         })
+        batch.set(refPinPP(schoolId, kod), dataPinPP(ph))
         out.push({ nama: r.nama.trim().toUpperCase(), kod, bibPrefix: prefixs[i], pin, warna: r.warna })
       }
       await batch.commit()
@@ -1533,7 +1548,10 @@ export default function SekolahSetup() {
     if (!selected) return
     setDeleting(true)
     try {
-      await deleteDoc(doc(db, 'tenants', schoolId, 'sekolah', selected.kodSekolah))
+      const batch = writeBatch(db)
+      batch.delete(doc(db, 'tenants', schoolId, 'sekolah', selected.kodSekolah))
+      batch.delete(refPinPP(schoolId, selected.kodSekolah))
+      await batch.commit()
       setModal(null)
       setSelected(null)
       fetchList()
@@ -1556,8 +1574,9 @@ export default function SekolahSetup() {
       let count = 0
       snap.docs.forEach(d => {
         batch.delete(d.ref)
-        count++
-        if (count === 500) {
+        batch.delete(refPinPP(schoolId, d.id))
+        count += 2
+        if (count >= 498) {
           chunks.push(batch)
           batch = writeBatch(db)
           count = 0

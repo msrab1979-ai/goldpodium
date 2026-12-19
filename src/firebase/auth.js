@@ -248,6 +248,7 @@ export async function pulihSesiAnon(sesi) {
       role:       'pengurus',
       schoolId,
       kodSekolah: sesi.kodSekolah,
+      ...(sesi.pinHash ? { pinHash: sesi.pinHash } : {}),
       createdAt:  serverTimestamp(),
       expireAt:   lapan(),
     }))
@@ -760,30 +761,37 @@ export async function loginPengurus(schoolId, kodSekolah, pin, schoolSlug = '') 
     throw new Error('Sekolah ini tidak aktif. Hubungi pentadbir.')
   }
 
-  // 3. Verify PIN
-  if (!sekolahData.pinHash) {
-    throw new Error('PIN belum ditetapkan. Hubungi pentadbir sekolah.')
-  }
-
+  // 3. Verify PIN — di klien selagi sekolah.pinHash masih wujud (fasa A). Selepas migrasi
+  //    (fasa B) hash hanya dalam `pinPP/{kod}` (admin sahaja) → rules sesi yang membanding.
   const pinHash = await hashPin(pin)
-  if (pinHash !== sekolahData.pinHash) {
+  if (sekolahData.pinHash && pinHash !== sekolahData.pinHash) {
     await recordFailedAttempt(attemptKey)
     throw new Error('PIN tidak betul.')
   }
-
-  await clearAttempts(attemptKey)
 
   // Sign in anonymously (buang sesi bukan-anon dulu + tunggu token selari) —
   // elak race "Missing or insufficient permissions" pada write session di bawah.
   // Tulis session doc — Firestore rules sahkan kodSekolah wujud dalam tenant
   //    Path: tenants/{schoolId}/sessions/{anonUid}
-  const anonUid = await writeSessionAnon(schoolId, () => ({
-    role:       'pengurus',
-    schoolId,
-    kodSekolah: kodBersih,
-    createdAt:  serverTimestamp(),
-    expireAt:   Timestamp.fromMillis(Date.now() + 8 * 60 * 60 * 1000),
-  }))
+  let anonUid
+  try {
+    anonUid = await writeSessionAnon(schoolId, () => ({
+      role:       'pengurus',
+      schoolId,
+      kodSekolah: kodBersih,
+      pinHash,                  // rules fasa B banding dengan pinPP/{kod}
+      createdAt:  serverTimestamp(),
+      expireAt:   Timestamp.fromMillis(Date.now() + 8 * 60 * 60 * 1000),
+    }))
+  } catch (e) {
+    // PIN tidak dapat disemak di klien → penolakan rules bermaksud PIN salah / belum ditetapkan
+    if (!sekolahData.pinHash) {
+      await recordFailedAttempt(attemptKey)
+      throw new Error('PIN tidak betul atau belum ditetapkan. Hubungi pentadbir sekolah jika lupa PIN.')
+    }
+    throw e
+  }
+  await clearAttempts(attemptKey)
 
   // schoolSlug disimpan dalam session — digunakan oleh RequirePengurus untuk
   // semak URL slug match session sekolah (cegah konflik multi-tenant)
@@ -797,6 +805,7 @@ export async function loginPengurus(schoolId, kodSekolah, pin, schoolSlug = '') 
     schoolSlug:  schoolSlug.toLowerCase().trim(),
     kodSekolah:  kodBersih,
     namaSekolah: sekolahData.namaSekolah || kodBersih,
+    pinHash,                 // pulihSesiAnon perlu bila rules sesi PP menyemak pinHash
     isAktif:     true,
     _savedAt:    Date.now(),
   }
