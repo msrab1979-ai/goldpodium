@@ -171,7 +171,8 @@ service cloud.firestore {
     // ─── Tetapan ──────────────────────────────────────────────────────────────
     match /tenants/{schoolId}/tetapan/{docId} {
       allow read:  if true;
-      allow write: if canWriteTenant(schoolId);
+      // tetapan/kelas (Senarai Kelas Standard) — admin sahaja; PP tidak boleh ubah senarai
+      allow write: if canWriteTenant(schoolId) && (docId != 'kelas' || isAdminTenant(schoolId));
     }
 
     // ─── Kunci Murid Selepas Jana (utils/kunciMurid.js) ───────────────────────

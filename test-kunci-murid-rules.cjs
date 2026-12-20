@@ -65,6 +65,12 @@ const P = 'tenants/skl_A/kejohanan/k1/pendaftaran'
   await ok('PP boleh padam atlet TANPA kunci', assertSucceeds(pp.doc('tenants/skl_A/atlet/ABU').delete()))
   await ok('PP TIDAK boleh cipta atlet dikunci', assertFails(pp.doc('tenants/skl_A/atlet/X').set({ nama: 'X', dikunci: true })))
 
+  console.log('— Senarai Kelas (tetapan/kelas)')
+  await ok('PP TIDAK boleh ubah senarai kelas', assertFails(pp.doc('tenants/skl_A/tetapan/kelas').set({ senarai: ['1 X'] })))
+  await ok('Admin boleh simpan senarai kelas', assertSucceeds(admin.doc('tenants/skl_A/tetapan/kelas').set({ senarai: ['1 UNTEL'] })))
+  await ok('PP masih boleh tulis tetapan lain (tiada regresi)', assertSucceeds(pp.doc('tenants/skl_A/tetapan/lain').set({ a: 1 })))
+  await ok('Awam boleh baca senarai kelas', assertSucceeds(env.unauthenticatedContext().firestore().doc('tenants/skl_A/tetapan/kelas').get()))
+
   console.log('— Admin bebas')
   await ok('Admin boleh tukar nama atlet berkunci', assertSucceeds(admin.doc('tenants/skl_A/atlet/ALI').update({ nama: 'ALIF' })))
   await ok('Admin boleh buang acara berkunci', assertSucceeds(admin.doc(`${P}/ALI`).update({ acaraIds: ['103'], acaraKunci: [] })))

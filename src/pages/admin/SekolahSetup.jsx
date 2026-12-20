@@ -13,6 +13,7 @@ import { db } from '../../firebase/config'
 import { getDocsPelayan } from '../../utils/bacaPelayan'
 import { useAuth } from '../../context/AuthContext'
 import PasswordInput from '../../components/ui/PasswordInput'
+import SenaraiKelasPanel from '../../components/SenaraiKelasPanel'
 import { hashPin } from '../../utils/hashPin'
 import { refPinPP, dataPinPP, medanPinSekolah } from '../../utils/pinPP'
 import { prefixBertindih, ralatPrefixImport } from '../../utils/bibUtils'
@@ -1710,6 +1711,9 @@ export default function SekolahSetup() {
           onSiap={() => { setCiptaRumah(false); fetchList() }}
         />
       )}
+
+      {/* Senarai Kelas Standard — PP pilih kelas dari dropdown (mod rumah sahaja) */}
+      {modRumah && list.length > 0 && <SenaraiKelasPanel schoolId={schoolId} />}
 
       {/* B4: prefix BIB bertindih (data lama — dulu dibenarkan beza kategori) → BIB kembar */}
       {prefixBertindih(list).length > 0 && (

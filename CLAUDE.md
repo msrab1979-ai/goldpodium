@@ -7,6 +7,7 @@
 - Cloud Function `padamTenant` (projek SUDAH Blaze): Padam Sekolah / Hard Delete = kosong (Firestore +
   akaun Auth). Butang **🧹 Bersih Sisa** = sisa sekolah lama + tenant hantu (`sessions` tertinggal).
 - SuperadminPanel menu ⋯ baris bawah buka ke atas.
+- Kunci Murid Selepas Jana + Senarai Kelas Standard (lihat seksyen masing-masing) — belum uji browser.
 **MENUNGGU USER:** tekan 🧹 Bersih Sisa (hipersis `skl_1797486908775` sessions + SK Sultan Ismail
 hanisnabihah69@gmail.com) → semak Firestore Console `skl_1782634121891` (italik) hilang/rekod bayaran sahaja.
 Skrip `fix-*.mjs` superadmin (ADMIN_PASSWORD) TIDAK lagi jalan — guna tab Chrome superadmin.
@@ -96,6 +97,34 @@ maxInstances 2, polisi imej artifact 1 hari). Klien: `src/firebase/fungsi.js` `p
 - Dipakai: ⋯ Padam Sekolah + Data & Reset → Hard Delete. Soft Reset kekal di klien.
 - Ujian: `functions/ujian-padam-tenant.mjs` 22/22 — `firebase emulators:exec --project goldpodium
   --only firestore,auth,functions "node functions/ujian-padam-tenant.mjs"`.
+
+## Kunci Murid Selepas Jana (deployed 2026-12-20, c2ee84d — belum uji browser)
+Lubang ditutup: PP boleh BUANG acara yang heatnya sudah dijana (murid kekal dalam heat) → kuota
+"kosong" → daftar acara lain → lepasi had individu. Juga padam/ubah identiti murid selepas jana.
+- `utils/kunciMurid.js` `selarasKunciAcara(schoolId, kejId, aliasIds, kunci)`: `pendaftaran.acaraKunci[]`
+  + `atlet.dikunci`. Dipanggil: StartList GenerateModal / QuickJanaModal / JanaSemuaModal (sekali di hujung),
+  auto-daftar finalis (StartList JanaFinal), buka: 3 fungsi reset heat (+ anak `finalDijanaKe`),
+  AcaraSetup DeleteModal, Padam Semua Acara + ResetSistem keputusan (`bukaSemuaKunci`).
+  Backfill SEKALI per kejohanan bila admin buka StartList (`kej.kunciMuridV1`, tunggu heat dimuat).
+- Rules: sesi PP/pencatat — acaraIds mesti `hasAll(acaraKunci)`, acaraKunci tak boleh diubah/dicipta,
+  padam pendaftaran/atlet berkunci ditolak, medan identiti (nama/namaAtlet, jantina, tarikhLahir,
+  noKP/atletId, noBib, kodSekolah) dikunci; kelas BOLEH. Admin/superadmin bebas. Catch-all
+  `kejohanan/{subcol}` + `{path=**}` kini KECUALIKAN pendaftaran untuk tulis juga (rules OR).
+- Keputusan user: Buka Daftar TIDAK buka kunci; pembetulan nama = admin sahaja; acara belum dijana bebas.
+- UI PP: 🔒 pada cip acara + Pilih Acara; Edit (fieldset dikunci, kelas boleh), Padam, Tukar Kategori,
+  Buang dari Acara disekat; Padam Semua langkau murid berkunci.
+- Ujian: `test-kunci-murid-rules.cjs` 32/32 · `test-kunci-murid-e2e.mjs` 13/13 (emulator rules terbuka:
+  `--config` scratchpad + `node --import ./register-loader.mjs`).
+- Nota: sesi PP masih boleh tulis heat/medal_tally/acara (canWriteTenant) — belum diketatkan.
+
+## Senarai Kelas Standard (mod Rumah Sukan, deployed 2026-12-20 — belum uji browser)
+- Admin → Rumah Sukan → panel **📚 Senarai Kelas** (`components/SenaraiKelasPanel.jsx`): nama kelas
+  (UNTEL, LILI…) + tahun dari–hingga → "1 UNTEL"… ; tambah/buang satu-satu. `tetapan/kelas`
+  `{nama, tahunDari, tahunHingga, senarai}` — rules tulis ADMIN sahaja.
+- `kelasUtils`: `bacaKelasStandard` (cache), `kelasSah`, `cadanganKelas` (Levenshtein, "4 UNTL" → "4 UNTEL"),
+  `mesejKelasTiada`. Senarai kosong/doc tiada = taip bebas (perangai asal).
+- PP: Kelas = dropdown; import Excel (KP + tanpa KP) tolak kelas luar senarai + cadangan; jadual ⚠ kelas lama.
+  Data lama TIDAK diubah automatik.
 
 ## Login Pencatat Tanpa Baca `users` — Fasa A deployed, Fasa B MENUNGGU USER (2026-12-19)
 Masalah: `tenants/*/users` (kodAkses + pinHash PBKDF2) baca awam → PIN boleh dibrute luar talian.

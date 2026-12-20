@@ -31,7 +31,7 @@ import { acaraIsKumpulan, hadRelay, sahSaizPasukan, teksSaizPasukan, semakKuotaJ
 import { bibSeterusnya, prefixBib } from '../../utils/bibUtils'
 import { tempahBib, semakBibBertindih, mesejBibBertindih } from '../../utils/bibTempah'
 import { getDocsPelayan, pastiPelayan } from '../../utils/bacaPelayan'
-import { kemasKelas, semakKelasUmur } from '../../utils/kelasUtils'
+import { kemasKelas, semakKelasUmur, bacaKelasStandard, senaraiStandard, kelasSah, mesejKelasTiada } from '../../utils/kelasUtils'
 import { acaraDikunci, atletDikunci } from '../../utils/kunciMurid'
 import { buangLajurBib } from '../../utils/startListPdfUtils'
 import { bacaModTenant, MOD_RUMAH } from '../../utils/modTenant'
@@ -261,7 +261,7 @@ function KategoriBadge({ kat, kategoriList = [] }) {
 
 function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existingBibs,
                       myPendaftaran, kejohananId, tahunKej, kategoriList, onClose, onSaved, pakaiBib = true,
-                      modRumah = false, senaraiAtlet = [], pakaiNoKP = true }) {
+                      modRumah = false, senaraiAtlet = [], pakaiNoKP = true, kelasStandard = [] }) {
   const isEdit    = mode === 'edit'
   // Kunci Murid Selepas Jana — identiti murid dalam start list hanya admin boleh ubah
   const kunciMurid = isEdit && atletDikunci(initial)
@@ -334,6 +334,7 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
     if (tanpaKP && !form.jantina) return setErr('Pilih jantina murid.')
     if (!form.tarikhLahir)   return setErr(tanpaKP ? 'Pilih tahun lahir murid.' : 'Tarikh lahir wajib diisi.')
     if (modRumah && !kemasKelas(form.kelas)) return setErr('Kelas wajib diisi (cth: 4 Intel).')
+    if (modRumah && !kelasSah(form.kelas, kelasStandard)) return setErr(mesejKelasTiada(form.kelas, kelasStandard) + ' Sila pilih dari senarai.')
     if (!fullNoBib?.trim())  return setErr('Nombor Badan wajib diisi.')
 
     const maxBibNum = Math.pow(10, bibFormat) - 1
@@ -537,12 +538,29 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
 
               {modRumah && (
                 <FormField label="Kelas" required hint="Cth: 4 Intel. Memudahkan cikgu kenal murid (nama sama).">
-                  <input value={form.kelas} onChange={e => set('kelas', e.target.value)} list="senarai-kelas"
-                    onBlur={e => set('kelas', kemasKelas(e.target.value))}
-                    placeholder="4 Intel" className={inputCls} />
-                  <datalist id="senarai-kelas">
-                    {senaraiKelas.map(k => <option key={k} value={k} />)}
-                  </datalist>
+                  {kelasStandard.length > 0 ? (
+                    <>
+                      <select value={kelasSah(form.kelas, kelasStandard) ? kemasKelas(form.kelas) : ''}
+                        onChange={e => set('kelas', e.target.value)} className={inputCls}>
+                        <option value="">— Pilih kelas —</option>
+                        {kelasStandard.map(k => <option key={k} value={k}>{k}</option>)}
+                      </select>
+                      {form.kelas && !kelasSah(form.kelas, kelasStandard) && (
+                        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1.5">
+                          ⚠ {mesejKelasTiada(form.kelas, kelasStandard)} Sila pilih semula.
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <input value={form.kelas} onChange={e => set('kelas', e.target.value)} list="senarai-kelas"
+                        onBlur={e => set('kelas', kemasKelas(e.target.value))}
+                        placeholder="4 Intel" className={inputCls} />
+                      <datalist id="senarai-kelas">
+                        {senaraiKelas.map(k => <option key={k} value={k} />)}
+                      </datalist>
+                    </>
+                  )}
                   {amaranKelas && (
                     <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1.5">⚠ {amaranKelas}</p>
                   )}
@@ -697,7 +715,7 @@ function findCol(headers, field) {
   return headers.find(h => aliases.includes(h.toLowerCase().trim().replace(/\s+/g,' ')))
 }
 
-function ImportAtletModal({ schoolId, kodSekolah, sekolahData, existingBibs, onClose, onSaved, pakaiBib = true }) {
+function ImportAtletModal({ schoolId, kodSekolah, sekolahData, existingBibs, onClose, onSaved, pakaiBib = true, kelasStandard = [] }) {
   const [rows,     setRows]     = useState([])
   const [saving,   setSaving]   = useState(false)
   const [fileErr,  setFileErr]  = useState('')
@@ -775,6 +793,7 @@ function ImportAtletModal({ schoolId, kodSekolah, sekolahData, existingBibs, onC
           if (noKP && !tarikhLahir) errs.push('Tarikh lahir tidak dapat dikesan dari No. K/P')
 
           const kelas = colKelas ? kemasKelas(r[colKelas]) : ''
+          if (kelas && !kelasSah(kelas, kelasStandard)) errs.push(mesejKelasTiada(kelas, kelasStandard))
           return { row: i + 2, noKP, noKPRaw, nama, jantina, tarikhLahir, noBib, bibAuto, kelas, errs }
         })
 
@@ -1070,7 +1089,7 @@ async function downloadTemplateMurid(senaraiAtlet = [], pakaiBib = true) {
   XLSX.writeFile(wb, 'template_murid_gp.xlsx')
 }
 
-function ImportMuridTanpaKPModal({ schoolId, kodSekolah, sekolahData, existingBibs, senaraiAtlet = [], tahunKej, onClose, onSaved, pakaiBib = true }) {
+function ImportMuridTanpaKPModal({ schoolId, kodSekolah, sekolahData, existingBibs, senaraiAtlet = [], tahunKej, onClose, onSaved, pakaiBib = true, kelasStandard = [] }) {
   const [rows,     setRows]     = useState([])
   const [saving,   setSaving]   = useState(false)
   const [fileErr,  setFileErr]  = useState('')
@@ -1142,6 +1161,7 @@ function ImportMuridTanpaKPModal({ schoolId, kodSekolah, sekolahData, existingBi
           }
           if (noBib) seenBib.add(noBib)
 
+          if (kelas && !kelasSah(kelas, kelasStandard)) errs.push(mesejKelasTiada(kelas, kelasStandard))
           return { row: i + 2, id, sedia: !!sedia, nama, jantina, tahun, kelas, noBib, bibAuto, errs }
         })
         setRows(parsed)
@@ -2234,6 +2254,11 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
   const [confirmDel,     setConfirmDel]     = useState(null)
   const [tukarKatAtlet,  setTukarKatAtlet]  = useState(null)
   const [pilihAcara,     setPilihAcara]     = useState(null)
+  // Senarai Kelas Standard (tetapan/kelas) — kosong = taip bebas
+  const [kelasStandard,  setKelasStandard]  = useState([])
+  useEffect(() => {
+    if (schoolId && modRumah) bacaKelasStandard(schoolId).then(cfg => setKelasStandard(senaraiStandard(cfg)))
+  }, [schoolId, modRumah])
 
   // Pendaftaran tutup: tarikh tamat lepas (kecuali admin Buka Daftar) atau sudah disahkan
   const tamatDaftar = kejohanan?.tarikhTamatDaftar && new Date() > new Date(kejohanan.tarikhTamatDaftar)
@@ -2402,7 +2427,9 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
                       )}
                       <td className="px-3 py-2.5">
                         <p className="font-bold text-gray-800">{a.nama}</p>
-                        {a.kelas && <p className="text-[11px] font-semibold text-gray-600">{a.kelas}</p>}
+                        {a.kelas && (kelasSah(a.kelas, kelasStandard)
+                          ? <p className="text-[11px] font-semibold text-gray-600">{a.kelas}</p>
+                          : <p className="text-[11px] font-semibold text-amber-700" title={mesejKelasTiada(a.kelas, kelasStandard) + ' Klik Edit untuk pilih semula.'}>⚠ {a.kelas}</p>)}
                         <p className="text-[9px] font-mono text-gray-400">{a.noKP || a.atletId}</p>
                       </td>
                       <td className="px-3 py-2.5 text-center"><JantinaBadge j={a.jantina} /></td>
@@ -2481,7 +2508,7 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
           kejohananId={kejohananId}
           tahunKej={tahunKej}
           kategoriList={kategoriList}
-          modRumah={modRumah} senaraiAtlet={atletList} pakaiNoKP={pakaiNoKP}
+          modRumah={modRumah} senaraiAtlet={atletList} pakaiNoKP={pakaiNoKP} kelasStandard={kelasStandard}
           onClose={() => setModal(null)}
           onSaved={() => { fetchAtlet(); onRefreshPend(); showToast('Atlet berjaya didaftarkan.') }} />
       )}
@@ -2493,7 +2520,7 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
           kejohananId={kejohananId}
           tahunKej={tahunKej}
           kategoriList={kategoriList}
-          modRumah={modRumah} senaraiAtlet={atletList} pakaiNoKP={pakaiNoKP}
+          modRumah={modRumah} senaraiAtlet={atletList} pakaiNoKP={pakaiNoKP} kelasStandard={kelasStandard}
           onClose={() => setModal(null)}
           onSaved={() => { fetchAtlet(); onRefreshPend(); showToast('Maklumat atlet dikemas kini.') }} />
       )}
@@ -2501,7 +2528,7 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
         <ImportMuridTanpaKPModal
           schoolId={schoolId} kodSekolah={kodSekolah}
           sekolahData={sekolahData} pakaiBib={pakaiBib} tahunKej={tahunKej}
-          existingBibs={atletList.map(a => a.noBib).filter(Boolean)} senaraiAtlet={atletList}
+          existingBibs={atletList.map(a => a.noBib).filter(Boolean)} senaraiAtlet={atletList} kelasStandard={kelasStandard}
           onClose={() => setShowImport(false)}
           onSaved={() => { fetchAtlet(); onRefreshAtlet?.(); showToast('Import murid berjaya.') }} />
       )}
@@ -2509,7 +2536,7 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
         <ImportAtletModal
           schoolId={schoolId} kodSekolah={kodSekolah}
           sekolahData={sekolahData} pakaiBib={pakaiBib}
-          existingBibs={atletList.map(a => a.noBib).filter(Boolean)}
+          existingBibs={atletList.map(a => a.noBib).filter(Boolean)} kelasStandard={kelasStandard}
           onClose={() => setShowImport(false)}
           onSaved={() => { fetchAtlet(); onRefreshAtlet?.(); showToast('Import atlet berjaya.') }} />
       )}
