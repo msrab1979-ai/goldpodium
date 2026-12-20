@@ -1,6 +1,15 @@
 # Goldpodium — Claude Code Notes
 
 ## ▶ STATUS TERKINI & KERJA SETERUSNYA (kemas kini 2026-12-20 — baca dulu selepas /clear)
+**SESI 2026-12-20 petang (semua deployed + push, repo bersih):**
+- Superadmin **Google SAHAJA** (emel msrab1979@gmail.com) — rules + butang Google di /login; kata laluan
+  superadmin ditolak. Lubang "sesiapa boleh cipta doc superadmin" DITUTUP. User uji LULUS.
+- Cloud Function `padamTenant` (projek SUDAH Blaze): Padam Sekolah / Hard Delete = kosong (Firestore +
+  akaun Auth). Butang **🧹 Bersih Sisa** = sisa sekolah lama + tenant hantu (`sessions` tertinggal).
+- SuperadminPanel menu ⋯ baris bawah buka ke atas.
+**MENUNGGU USER:** tekan 🧹 Bersih Sisa (hipersis `skl_1797486908775` sessions + SK Sultan Ismail
+hanisnabihah69@gmail.com) → semak Firestore Console `skl_1782634121891` (italik) hilang/rekod bayaran sahaja.
+Skrip `fix-*.mjs` superadmin (ADMIN_PASSWORD) TIDAK lagi jalan — guna tab Chrome superadmin.
 **SESI 2026-12-20 (deployed + push 391de59, repo bersih):** Jana Heat acara SARINGAN bila peserta
 ≤ lorong → amaran amber + ☑ Jadikan Terus Final (lalai ditanda) di Jana Heat / Jana Pantas / Jana Semua;
 padam rantaian Final kosong; notis "⚡ Terus Final — peserta tak cukup" di jadual awam + StartList.
@@ -82,9 +91,10 @@ maxInstances 2, polisi imej artifact 1 hari). Klien: `src/firebase/fungsi.js` `p
   (rekod bayaran) → users akar, slugIndex (where schoolId), login_attempts akar `pencatat_/pengurus_{sid}_*`
   + `email_{emel}`, doc tenant. Idempoten.
 - `padamTenant({yatim:true})`: butang **🧹 Bersih Sisa** (toolbar senarai sekolah) — users admin/teacher
-  yang tenant tiada → bersihkan (sekolah dipadam sebelum function wujud, cth SK Sultan Ismail).
+  yang tenant tiada + doc tenant HANTU (`listDocuments`: doc dipadam, subkoleksi cth `sessions` tertinggal
+  dari padam klien lama) → bersihkan. Hantu yang tinggal `langganan_sejarah` sahaja tidak dilapor.
 - Dipakai: ⋯ Padam Sekolah + Data & Reset → Hard Delete. Soft Reset kekal di klien.
-- Ujian: `functions/ujian-padam-tenant.mjs` 20/20 — `firebase emulators:exec --project goldpodium
+- Ujian: `functions/ujian-padam-tenant.mjs` 22/22 — `firebase emulators:exec --project goldpodium
   --only firestore,auth,functions "node functions/ujian-padam-tenant.mjs"`.
 
 ## Login Pencatat Tanpa Baca `users` — Fasa A deployed, Fasa B MENUNGGU USER (2026-12-19)
