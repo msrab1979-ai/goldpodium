@@ -15,6 +15,7 @@
  * Contoh: ACR-100M-L-A, ACR-LOMPAT_JAUH-P-B
  */
 
+import { selarasKunciAcara, bukaSemuaKunci } from '../../utils/kunciMurid'
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -2247,6 +2248,9 @@ function DeleteModal({ acara, acaraList = [], schoolId, kejId, isSuperadmin = fa
         ops.slice(i, i + 400).forEach(ref => batch.delete(ref))
         await batch.commit()
       }
+      // Buka Kunci Murid acara yang dipadam — elak PP tersekat dengan acara yang sudah tiada
+      await selarasKunciAcara(schoolId, kejId, chain.flatMap(r => kunciAcara(r.acara)), false)
+        .catch(e => console.warn('selarasKunciAcara:', e))
 
       // 3) Induk yang TIDAK dipadam (user padam SF/Final sahaja) — clear finalDijanaKe
       //    supaya butang Jana muncul semula di StartList/pencatat
@@ -3445,6 +3449,7 @@ export default function AcaraSetup() {
       const batch = writeBatch(db)
       snap.docs.forEach(d => batch.delete(d.ref))
       await batch.commit()
+      await bukaSemuaKunci(schoolId, kejId).catch(e => console.warn('bukaSemuaKunci:', e))
       setPamadSemua(false)
       fetchAcara()
     } catch (e) {

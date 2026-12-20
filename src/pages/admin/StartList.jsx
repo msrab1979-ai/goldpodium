@@ -19,6 +19,7 @@
  * Fasa: heat | final | saringan
  */
 
+import { selarasKunciAcara, aliasAcara } from '../../utils/kunciMurid'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   collection, getDoc, doc, setDoc, deleteDoc, updateDoc,
@@ -81,6 +82,13 @@ const STATUS_HEAT = {
  *    jantina dibiar lalu (tenant lama) supaya tiada regresi.
  * Guna di ketiga-tiga tempat StartList kumpul peserta — jangan pecah corak.
  */
+// Kunci Murid Selepas Jana — gagal kunci TIDAK membatalkan jana (heat sudah ditulis)
+async function kunciSelepasJana(schoolId, kejId, ids, kunci) {
+  try { await selarasKunciAcara(schoolId, kejId, ids, kunci) }
+  catch (e) { console.warn('selarasKunciAcara:', e) }
+}
+const aliasDenganAnak = acara => [...aliasAcara(acara), acara?.finalDijanaKe].filter(Boolean).map(String)
+
 function tapisPesertaAcara(pesertaAll, acara) {
   const aliases = new Set([acara.aceraId, acara.id].filter(Boolean))
   const jAcara = acara.jantina
@@ -532,6 +540,7 @@ function GenerateModal({ acara, peserta, onClose, onGenerated, onTerusFinal, sek
         ? tambahTerusFinalKeBatch(batch, schoolId, kejohananId, acara, rantaianTF) : null
       await batch.commit()
       if (tf) onTerusFinal?.(aceraKey, tf)
+      await kunciSelepasJana(schoolId, kejohananId, aliasAcara(acara), true)
       // Rekod masa heat dijana — untuk gate pendaftaran PP
       await updateDoc(doc(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'acara', aceraKey), {
         heatDijanaAt: serverTimestamp(),
@@ -937,6 +946,7 @@ function JanaSemuaModal({ kejohananId, acaraList, kategoriList = [], namaSekolah
     }
 
     let berjaya = 0, dilangkau = 0, gagal = 0
+    const idsDijana = []
 
     for (let i = 0; i < acaraAktif.length; i++) {
       const acara = acaraAktif[i]
@@ -945,6 +955,7 @@ function JanaSemuaModal({ kejohananId, acaraList, kategoriList = [], namaSekolah
         const result = await generateHeatsForAcara({ acara, pesertaAll, kejohananId, schoolId, caraDraw, skipJikaAda, namaSekolahMap, atletBibMap, defaultLorong, terusFinal, acaraList })
         if (result.status === 'ok') {
           berjaya++
+          idsDijana.push(...aliasAcara(acara))
           log.push({ status:'ok', msg:`✓ ${label} — ${result.heatCount} heat, ${result.pesertaCount} peserta` })
           const tf = result.terusFinal
           if (tf) onTerusFinal?.(acara.aceraId || acara.id, tf)
@@ -965,6 +976,9 @@ function JanaSemuaModal({ kejohananId, acaraList, kategoriList = [], namaSekolah
       }
       setProgress({ done: i + 1, total, log: [...log], berjaya, dilangkau, gagal })
     }
+
+    // Kunci murid untuk SEMUA acara yang dijana — satu laluan (jimat bacaan)
+    if (idsDijana.length) await kunciSelepasJana(schoolId, kejohananId, idsDijana, true)
 
     setRunning(false)
     setDone(true)
@@ -1325,7 +1339,11 @@ function JanaFinalModal({ acara, heatList, kejohananId, onClose, onGenerated, se
           if (pendSnap.exists()) {
             const ids = pendSnap.data().acaraIds || []
             if (!ids.includes(finalAcaraId)) {
-              batch.update(pendRef, { acaraIds: [...ids, finalAcaraId], updatedAt: serverTimestamp() })
+              batch.update(pendRef, {
+                acaraIds: [...ids, finalAcaraId],
+                acaraKunci: [...new Set([...(pendSnap.data().acaraKunci || []), finalAcaraId])],
+                updatedAt: serverTimestamp(),
+              })
             }
           }
         }
@@ -1586,6 +1604,7 @@ function QuickJanaModal({ acara, kejohananId, onClose, onDone, onTerusFinal, sch
         ? tambahTerusFinalKeBatch(batch, schoolId, kejohananId, acara, rantaianTF) : null
       await batch.commit()
       if (tf) onTerusFinal?.(aceraKey, tf)
+      await kunciSelepasJana(schoolId, kejohananId, aliasAcara(acara), true)
       if (!isPadang && !isMass && lorongBezaAcara(acara, bilanganLorong)) {
         await updateDoc(doc(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'acara', aceraKey), {
           bilanganLorong: Number(bilanganLorong),
@@ -1738,6 +1757,7 @@ export default function StartList() {
   const [selectedKej, setSelectedKej]    = useState('')
   const [namaKej, setNamaKej]            = useState('')
   const [kejDefaultLorong, setKejDefaultLorong] = useState(8)
+  const [kunciMuridSedia, setKunciMuridSedia] = useState(true)   // kej.kunciMuridV1 — backfill sekali
   const [kejPakaiBib, setKejPakaiBib] = useState(true)   // kej.pakaiBib === false → buang lajur BIB PDF
   PAKAI_BIB = kejPakaiBib
   const [kejPeringkat, setKejPeringkat]  = useState('')
@@ -1760,6 +1780,7 @@ export default function StartList() {
   const [filterJenis, setFilterJenis]    = useState('semua')
   const [searchNo, setSearchNo]          = useState('')
   const [heatCountMap, setHeatCountMap]  = useState({})   // aceraId → bilangan heat
+  const [heatCountKej, setHeatCountKej]  = useState(null) // kejId yang heatCountMap-nya sudah dimuat dari pelayan
   const [heatCountTick, setHeatCountTick] = useState(0)   // trigger refresh
   const [sekolahList, setSekolahList]    = useState([])
   const [kategoriList, setKategoriList]  = useState([])
@@ -1861,6 +1882,7 @@ export default function StartList() {
           setSelectedKej(d.id)
           setNamaKej(d.data().namaKejohanan || '')
           setKejDefaultLorong(d.data().defaultLorong || 8)
+          setKunciMuridSedia(d.data().kunciMuridV1 === true)
           setKejPakaiBib(d.data().pakaiBib !== false)
           setKejPeringkat(d.data().peringkat || '')
         } else if (snap.metadata.fromCache) {
@@ -1992,10 +2014,30 @@ export default function StartList() {
           if (aid) map[aid] = (map[aid] || 0) + 1
         })
         setHeatCountMap(map)
+        setHeatCountKej(selectedKej)
       })
       .catch(() => {})
     return () => { cancelled = true }
   }, [selectedKej, schoolId, acaraList, heatCountTick])
+
+  // Kunci Murid — heat yang dijana SEBELUM ciri ini wujud: kunci SEKALI bagi setiap kejohanan
+  // (admin sahaja; rules tolak sesi pencatat). Flag kej.kunciMuridV1 elak bacaan berulang.
+  const backfillKunciJalan = useRef(false)
+  useEffect(() => {
+    if (kunciMuridSedia || !canEdit || !selectedKej || !schoolId || backfillKunciJalan.current) return
+    if (heatCountKej !== selectedKej) return   // tunggu heat dimuat — jika tidak, flag ditanda tanpa kunci
+    const ids = Object.keys(heatCountMap)
+    if (acaraList.length === 0) return
+    backfillKunciJalan.current = true
+    ;(async () => {
+      try {
+        const alias = acaraList.filter(a => ids.includes(a.aceraId || a.id)).flatMap(aliasAcara)
+        if (alias.length) await selarasKunciAcara(schoolId, selectedKej, alias, true)
+        await updateDoc(doc(db, 'tenants', schoolId, 'kejohanan', selectedKej), { kunciMuridV1: true })
+        setKunciMuridSedia(true)
+      } catch (e) { console.warn('backfill kunci murid:', e); backfillKunciJalan.current = false }
+    })()
+  }, [kunciMuridSedia, canEdit, selectedKej, schoolId, heatCountMap, heatCountKej, acaraList])
 
   // Fetch peserta + heat + rekod bila acara berubah
   // Selepas Jana Heat tukar acara saringan → Terus Final: kemas state skrin
@@ -2141,6 +2183,7 @@ export default function StartList() {
         batch.delete(doc(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'heat', h.heatId))
       })
       await batch.commit()
+      await kunciSelepasJana(schoolId, selectedKej, aliasDenganAnak(selectedAcara), false)
       // Clear finalDijanaKe supaya label "Final Sudah Dijana" hilang dalam pencatat
       await updateDoc(
         doc(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'acara', selectedAcara.aceraId),
@@ -2186,6 +2229,7 @@ export default function StartList() {
         heatSnap.docs.forEach(d => batch.delete(d.ref))
         await batch.commit()
       }
+      await kunciSelepasJana(schoolId, selectedKej, aliasDenganAnak(acara), false)
       // Clear finalDijanaKe supaya label "Final Sudah Dijana" hilang dalam pencatat
       await updateDoc(
         doc(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'acara', aid),
@@ -2249,6 +2293,7 @@ export default function StartList() {
           { finalDijanaKe: deleteField() }
         ).catch(() => {})
       }
+      await kunciSelepasJana(schoolId, selectedKej, acaraList.flatMap(aliasDenganAnak), false)
       // Reset semua pengesahan
       const pgSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', selectedKej, 'pengesahan'))
       if (!pgSnap.empty) {

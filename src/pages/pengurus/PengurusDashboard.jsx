@@ -32,6 +32,7 @@ import { bibSeterusnya, prefixBib } from '../../utils/bibUtils'
 import { tempahBib, semakBibBertindih, mesejBibBertindih } from '../../utils/bibTempah'
 import { getDocsPelayan, pastiPelayan } from '../../utils/bacaPelayan'
 import { kemasKelas, semakKelasUmur } from '../../utils/kelasUtils'
+import { acaraDikunci, atletDikunci } from '../../utils/kunciMurid'
 import { buangLajurBib } from '../../utils/startListPdfUtils'
 import { bacaModTenant, MOD_RUMAH } from '../../utils/modTenant'
 import jsPDF from 'jspdf'
@@ -262,6 +263,8 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
                       myPendaftaran, kejohananId, tahunKej, kategoriList, onClose, onSaved, pakaiBib = true,
                       modRumah = false, senaraiAtlet = [], pakaiNoKP = true }) {
   const isEdit    = mode === 'edit'
+  // Kunci Murid Selepas Jana — identiti murid dalam start list hanya admin boleh ubah
+  const kunciMurid = isEdit && atletDikunci(initial)
   // Murid tanpa No KP: edit murid ber-ID (doc ID kekal) ATAU tambah baharu bila tenant
   // tidak pakai KP (Nama · Jantina · Tahun Lahir, ID dari kaunter) — tetapanMurid.js
   const tanpaKP   = isEdit ? !initial?.noKP : !pakaiNoKP
@@ -468,6 +471,12 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
 
           {!warnPending && (
             <>
+              {kunciMurid && (
+                <p className="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+                  🔒 Murid ini sudah dalam start list. Nama, jantina, tarikh lahir dan BIB hanya boleh diubah oleh pentadbir.
+                </p>
+              )}
+              <fieldset disabled={kunciMurid} className="contents">
               {/* Nombor Badan — disorok bila kejohanan tidak pakai BIB (nombor dalaman automatik) */}
               {pakaiBib && (() => {
                 const maxBibNum = Math.pow(10, bibFormat) - 1
@@ -524,6 +533,7 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
                   </p>
                 )}
               </FormField>
+              </fieldset>
 
               {modRumah && (
                 <FormField label="Kelas" required hint="Cth: 4 Intel. Memudahkan cikgu kenal murid (nama sama).">
@@ -539,6 +549,7 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
                 </FormField>
               )}
 
+              <fieldset disabled={kunciMurid} className="contents">
               <div className="grid grid-cols-2 gap-3">
                 <FormField label="Jantina" required>
                   <div className="flex gap-2 h-[38px]">
@@ -576,6 +587,7 @@ function AtletModal({ mode, initial, schoolId, kodSekolah, sekolahData, existing
                   )}
                 </FormField>
               </div>
+              </fieldset>
 
               {form.tarikhLahir && (
                 <div className="px-3 py-2 bg-gray-50 rounded-lg border border-gray-100">
@@ -621,7 +633,10 @@ function PadamAtletModal({ atlet, schoolId, myPendaftaran, kejohananId, onClose,
   const [saving, setSaving] = useState(false)
   const [err, setErr]       = useState('')
 
+  const berkunci = atletDikunci(atlet) || atletPend.some(p => (p.acaraKunci || []).length > 0)
+
   async function handleDelete() {
+    if (berkunci) return setErr('Murid ini sudah dalam start list — hanya pentadbir boleh memadamnya.')
     setSaving(true)
     try {
       const batch = writeBatch(db)
@@ -651,11 +666,16 @@ function PadamAtletModal({ atlet, schoolId, myPendaftaran, kejohananId, onClose,
             <p className="text-xs text-red-700 mt-2">Atlet ini belum mendaftar mana-mana acara.</p>
           )}
         </div>
+        {berkunci && (
+          <p className="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 mb-3">
+            🔒 Murid ini sudah dalam start list — hanya pentadbir boleh memadamnya.
+          </p>
+        )}
         {err && <div className="bg-red-50 border border-red-200 text-red-700 text-xs px-3 py-2 rounded-lg mb-3">{err}</div>}
         <div className="flex gap-2">
           <button onClick={onClose} disabled={saving}
             className="flex-1 px-3 py-2 text-xs font-semibold border border-gray-200 rounded-lg hover:bg-gray-50">Batal</button>
-          <button onClick={handleDelete} disabled={saving}
+          <button onClick={handleDelete} disabled={saving || berkunci}
             className="flex-1 px-3 py-2 text-xs font-bold bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50">
             {saving ? 'Memproses…' : 'Padam Atlet'}
           </button>
@@ -1682,6 +1702,8 @@ function TukarKategoriModal({ atlet, schoolId, kejohananId, tahunKej, kategoriLi
 
   async function doSimpan() {
     if (!pilihan) return setErr('Pilih kategori baru.')
+    if ((pRec?.acaraKunci || []).length > 0 || atletDikunci(atlet))
+      return setErr('🔒 Murid ini sudah dalam start list — hanya pentadbir boleh menukar kategori.')
     setSaving(true)
     try {
       const pendRef = doc(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran', pRec?.id || idAtlet(atlet))
@@ -1852,7 +1874,13 @@ function BuangDaftarModal({ atlet, acara, pRec, schoolId, kejohananId, onClose, 
   // semuaPasukan = semua ahli pasukan yang sama (untuk buang keseluruhan pasukan)
   const ahliSamaPasukan = semuaPasukan.filter(p => p.pasukanRelay === pasukan)
 
+  const aceraIdBuang = acara.aceraId || acara.id
+  const berkunci = isRelay
+    ? ahliSamaPasukan.some(a => acaraDikunci(a, aceraIdBuang)) || acaraDikunci(pRec, aceraIdBuang)
+    : acaraDikunci(pRec, aceraIdBuang)
+
   async function buangSeorang() {
+    if (berkunci) return alert('Start list acara ini sudah dijana — murid tidak boleh dikeluarkan. Hubungi pentadbir.')
     setSaving(true)
     try {
       const docId   = pRec.id || pRec.noKP
@@ -1869,6 +1897,7 @@ function BuangDaftarModal({ atlet, acara, pRec, schoolId, kejohananId, onClose, 
   }
 
   async function buangPasukan() {
+    if (berkunci) return alert('Start list acara ini sudah dijana — pasukan tidak boleh dikeluarkan. Hubungi pentadbir.')
     setSaving(true)
     try {
       const aceraId = acara.aceraId || acara.id
@@ -1897,7 +1926,15 @@ function BuangDaftarModal({ atlet, acara, pRec, schoolId, kejohananId, onClose, 
           </svg>
         </div>
         <h3 className="text-sm font-bold text-gray-800 mb-1">Buang Pendaftaran?</h3>
-        {isRelay && pasukan ? (
+        {berkunci ? (
+          <>
+            <p className="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 mb-4">
+              🔒 Start list <strong>{acara.namaAcara}</strong> sudah dijana — murid tidak boleh dikeluarkan.
+              Hubungi pentadbir jika perlu.
+            </p>
+            <button onClick={onClose} className="w-full py-2 text-xs font-semibold text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">Tutup</button>
+          </>
+        ) : isRelay && pasukan ? (
           <>
             <p className="text-xs text-gray-500 mb-1">
               <strong>{atlet?.namaAtlet || atlet?.nama}</strong> — Pasukan <strong>{pasukan}</strong>
@@ -1981,6 +2018,9 @@ function PilihAcaraAtletModal({ atlet, schoolId, kejohanan, tahunKej, kategoriLi
 
   function togol(aid) {
     setErr('')
+    if (acaraDikunci(pRec, aid) && pilih.has(aid)) {
+      return setErr('🔒 Start list acara ini sudah dijana — murid tidak boleh dikeluarkan. Hubungi pentadbir.')
+    }
     setPilih(s => {
       const n = new Set(s)
       if (n.has(aid)) n.delete(aid)
@@ -2134,7 +2174,7 @@ function PilihAcaraAtletModal({ atlet, schoolId, kejohanan, tahunKej, kategoriLi
                           </span>
                           <span className="flex-1 min-w-0">
                             <span className="block text-sm font-bold text-gray-900">{a.namaAcara}</span>
-                            <span className="block text-xs text-gray-500">#{a.noAcara || aid}{sedia.has(aid) ? ' · sudah berdaftar' : ''}</span>
+                            <span className="block text-xs text-gray-500">#{a.noAcara || aid}{acaraDikunci(pRec, aid) ? ' · 🔒 start list dijana' : sedia.has(aid) ? ' · sudah berdaftar' : ''}</span>
                           </span>
                           <span className={`text-xs font-semibold shrink-0 ${isi >= had ? 'text-red-600' : 'text-gray-500'}`}>
                             {isi}/{had} tempat
@@ -2234,10 +2274,15 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
         getDocsPelayan(query(collection(db, 'tenants', schoolId, 'atlet'), where('kodSekolah', '==', kodSekolah))),
         getDocsPelayan(query(collection(db, 'tenants', schoolId, 'kejohanan', kejohananId, 'pendaftaran'), where('kodSekolah', '==', kodSekolah))),
       ])
+      // Murid dalam start list (Kunci Murid) DILANGKAU — hanya pentadbir boleh padam
+      const idKunci = new Set(pendSnap.docs.filter(d => (d.data().acaraKunci || []).length > 0).map(d => idAtlet(d.data())))
+      const atletPadam = atletSnap.docs.filter(d => d.data().dikunci !== true && !idKunci.has(d.id))
+      const pendPadam  = pendSnap.docs.filter(d => !idKunci.has(idAtlet(d.data())))
+      const dilangkau  = atletSnap.size - atletPadam.length
       // Batch delete — max 500 per batch
       const allRefs = [
-        ...atletSnap.docs.map(d => d.ref),
-        ...pendSnap.docs.map(d => d.ref),
+        ...atletPadam.map(d => d.ref),
+        ...pendPadam.map(d => d.ref),
       ]
       for (let i = 0; i < allRefs.length; i += 490) {
         const batch = writeBatch(db)
@@ -2247,7 +2292,8 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
       // Padam counter
       const counterRef = doc(db, 'tenants', schoolId, 'pendaftaran_counter', `${kejohananId}_${kodSekolah}`)
       await deleteDoc(counterRef).catch(() => {})
-      showToast(`${atletSnap.size} atlet + ${pendSnap.size} pendaftaran dipadam.`)
+      showToast(`${atletPadam.length} atlet + ${pendPadam.length} pendaftaran dipadam.` +
+        (dilangkau ? ` ${dilangkau} murid dalam start list dikekalkan (🔒).` : ''))
       setConfirmResetAll(false)
       fetchAtlet()
       onRefreshPend()
@@ -2373,8 +2419,9 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
                         <td className="px-3 py-2.5">
                           <div className="flex flex-wrap items-center gap-1 max-w-[260px]">
                             {(pRec?.acaraIds || []).map(id => (
-                              <span key={id} className="text-[11px] font-semibold bg-green-50 text-green-800 border border-green-200 rounded-full px-2 py-0.5">
-                                {namaAcaraMap[id] || id}
+                              <span key={id} title={acaraDikunci(pRec, id) ? 'Start list sudah dijana — tidak boleh dikeluarkan' : undefined}
+                                className="text-[11px] font-semibold bg-green-50 text-green-800 border border-green-200 rounded-full px-2 py-0.5">
+                                {acaraDikunci(pRec, id) ? '🔒 ' : ''}{namaAcaraMap[id] || id}
                               </span>
                             ))}
                             {bolehPilihAcara && (
@@ -2390,7 +2437,11 @@ function TabAtlet({ schoolId, kodSekolah, sekolahData, tahunKej, kategoriList, k
                       )}
                       <td className="px-3 py-2.5">
                         <div className="flex justify-center gap-1">
-                          {kejohananId && (
+                          {(atletDikunci(a) || (pRec?.acaraKunci || []).length > 0) ? (
+                            <Tip text="Dalam start list — hanya pentadbir boleh tukar kategori / padam">
+                              <span className="p-1 text-[11px] leading-none" aria-label="Murid dikunci">🔒</span>
+                            </Tip>
+                          ) : kejohananId && (
                             <Tip text="Tukar Kategori">
                               <button onClick={() => setTukarKatAtlet(a)}
                                 className="p-1 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded transition-colors">

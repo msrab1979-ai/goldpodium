@@ -174,10 +174,31 @@ service cloud.firestore {
       allow write: if canWriteTenant(schoolId);
     }
 
+    // ─── Kunci Murid Selepas Jana (utils/kunciMurid.js) ───────────────────────
+    // Heat dijana → pendaftaran.acaraKunci[] + atlet.dikunci. Sesi PP/pencatat TIDAK boleh:
+    // buang acara berkunci, ubah/cipta kunci, padam pendaftaran/murid berkunci, ubah identiti
+    // murid berkunci. Admin/superadmin bebas (reset heat buka kunci). Elak tipu had acara.
+    function isAdminTenant(schoolId) {
+      return isSuperadmin() || isAdminOfSchool(schoolId);
+    }
+    function kunciLama() { return resource.data.get('acaraKunci', []); }
+    function kunciBaru() { return request.resource.data.get('acaraKunci', []); }
+    function atletBerkunci() { return resource.data.get('dikunci', false) == true; }
+    function ubahMedan(senarai) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny(senarai);
+    }
+
     // ─── Atlet ────────────────────────────────────────────────────────────────
     match /tenants/{schoolId}/atlet/{atletId} {
-      allow read:  if canReadTenant(schoolId);
-      allow write: if canWriteTenant(schoolId);
+      allow read:   if canReadTenant(schoolId);
+      allow create: if isAdminTenant(schoolId)
+        || (canWriteTenant(schoolId) && request.resource.data.get('dikunci', false) == false);
+      allow update: if isAdminTenant(schoolId)
+        || (canWriteTenant(schoolId)
+            && request.resource.data.get('dikunci', false) == resource.data.get('dikunci', false)
+            && (!atletBerkunci()
+                || !ubahMedan(['nama', 'jantina', 'tarikhLahir', 'tahunLahir', 'noKP', 'atletId', 'noBib', 'kodSekolah'])));
+      allow delete: if isAdminTenant(schoolId) || (canWriteTenant(schoolId) && !atletBerkunci());
     }
 
     // ─── Kejohanan ────────────────────────────────────────────────────────────
@@ -229,8 +250,16 @@ service cloud.firestore {
 
     // ─── Pendaftaran ──────────────────────────────────────────────────────────
     match /tenants/{schoolId}/kejohanan/{kejId}/pendaftaran/{docId} {
-      allow read:  if canReadTenant(schoolId);
-      allow write: if canWriteTenant(schoolId);
+      allow read:   if canReadTenant(schoolId);
+      allow create: if isAdminTenant(schoolId)
+        || (canWriteTenant(schoolId) && kunciBaru().size() == 0);
+      allow update: if isAdminTenant(schoolId)
+        || (canWriteTenant(schoolId)
+            && kunciBaru() == kunciLama()
+            && request.resource.data.get('acaraIds', []).hasAll(kunciLama())
+            && (kunciLama().size() == 0
+                || !ubahMedan(['namaAtlet', 'nama', 'jantina', 'tarikhLahir', 'noKP', 'atletId', 'noBib', 'kodSekolah'])));
+      allow delete: if isAdminTenant(schoolId) || (canWriteTenant(schoolId) && kunciLama().size() == 0);
     }
 
     // ─── Pendaftaran counter ──────────────────────────────────────────────────
@@ -244,13 +273,13 @@ service cloud.firestore {
     // jika tidak pendaftaran kekal terbuka walaupun rule spesifik di atas ketat.
     match /tenants/{schoolId}/kejohanan/{kejId}/{subcol}/{docId} {
       allow read:  if subcol != 'pendaftaran';
-      allow write: if canWriteTenant(schoolId);
+      allow write: if subcol != 'pendaftaran' && canWriteTenant(schoolId);
     }
 
     // Catch-all deeper paths (contoh: kejohanan/x/tetapan/finalSetup, dll)
     match /tenants/{schoolId}/kejohanan/{kejId}/{path=**} {
       allow read:  if path[0] != 'pendaftaran';
-      allow write: if canWriteTenant(schoolId);
+      allow write: if path[0] != 'pendaftaran' && canWriteTenant(schoolId);
     }
 
     // ─── Rekod ────────────────────────────────────────────────────────────────

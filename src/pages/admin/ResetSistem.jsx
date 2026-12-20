@@ -7,6 +7,7 @@
  * Roles: superadmin sahaja
  */
 
+import { bukaSemuaKunci } from '../../utils/kunciMurid'
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -303,6 +304,8 @@ export default function ResetSistem() {
         const heatAllSnap = await getDocsPelayan(collection(db, 'tenants', schoolId, 'kejohanan', kejId, 'heat'))
         const heatTotal = heatAllSnap.size
         await batchDelete(heatAllSnap.docs.map(d => d.ref))
+        // Heat tiada → buka Kunci Murid (pendaftaran mungkin dikekalkan)
+        if (!selected.has('pendaftaran')) await bukaSemuaKunci(schoolId, kejId).catch(e => console.warn('bukaSemuaKunci:', e))
         await Promise.all(acaraSnap.docs.map(async aDoc =>
           updateDoc(aDoc.ref, { statusAcara: 'akan_datang', updatedAt: new Date() }).catch(() => {})
         ))
