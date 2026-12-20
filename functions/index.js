@@ -105,12 +105,17 @@ export const padamTenant = onCall({ timeoutSeconds: 540, memory: '512MiB' }, asy
   const { schoolId, yatim } = req.data || {}
 
   if (yatim) {
+    // Sumber 1: users admin/guru yang tenantnya tiada. Sumber 2: doc tenant "hantu" (doc sudah
+    // dipadam tapi subkoleksi tertinggal, cth `sessions` — padam klien lama melangkaunya).
     const snap = await db.collection('users').where('role', 'in', ['admin', 'teacher']).select('schoolId').get()
-    const sids = [...new Set(snap.docs.map(d => d.data().schoolId).filter(Boolean))]
+    const sids = new Set(snap.docs.map(d => d.data().schoolId).filter(Boolean))
+    for (const ref of await db.collection('tenants').listDocuments()) sids.add(ref.id)
     const hasil = []
     for (const sid of sids) {
       if ((await db.doc(`tenants/${sid}`).get()).exists) continue
-      hasil.push(await bersihSatuTenant(sid))
+      const h = await bersihSatuTenant(sid)
+      // Hantu yang tinggal rekod bayaran SAHAJA (sengaja dikekalkan) — bukan sisa
+      if (h.subkoleksi || h.akaunAuth || h.users || h.slug || h.cubaanLogin) hasil.push(h)
     }
     return { hasil }
   }

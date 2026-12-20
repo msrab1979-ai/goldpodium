@@ -47,6 +47,8 @@ await db.doc('tenants/t2').set({ slug: 's2' })
 await db.doc('tenants/t2/atlet/a1').set({ a: 1 })
 await db.doc('slugIndex/s2').set({ schoolId: 't2' })
 
+await db.doc('tenants/t4/sessions/anon1').set({ a: 1 })   // tenant hantu: doc tiada, sessions tertinggal
+
 // Keselamatan
 let r = await panggil(null, { schoolId: 't1' }); ok('tanpa log masuk DITOLAK', r.error && await ada('tenants/t1'))
 r = await panggil({ ...SA, firebase: { sign_in_provider: 'password' } }, { schoolId: 't1' }); ok('superadmin kata laluan DITOLAK', !!r.error)
@@ -73,6 +75,8 @@ ok('tenant t2 TIDAK disentuh', await ada('tenants/t2/atlet/a1') && await ada('sl
 r = await panggil(SA, { yatim: true }); console.log('   ', JSON.stringify(r.result || r.error))
 ok('yatim t3: users/u3 + Auth u3 dipadam', !(await ada('users/u3')) && !(await adaAuth('u3')))
 ok('yatim: t2 (tenant wujud) TIDAK disentuh', await ada('users/u2') && await adaAuth('u2'))
+ok('yatim: tenant hantu t4 sessions dipadam', !await ada('tenants/t4/sessions/anon1'))
+ok('yatim: langganan_sejarah t1 masih KEKAL', await ada('tenants/t1/langganan_sejarah/inv1'))
 r = await panggil(SA, { yatim: true }); ok('yatim ulang = tiada sisa', r.result?.hasil?.length === 0)
 console.log(`\n${gagal ? '❌' : '🎉'} ${lulus} lulus, ${gagal} gagal`)
 process.exit(gagal ? 1 : 0)
