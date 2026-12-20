@@ -90,7 +90,7 @@ async function main() {
   await ok('anon_2 boleh tulis data tenant A serentak',
     assertSucceeds(tulisData('anon_2', 'skl_A', 'atlet/at2', { nama: 'Abu' })))
   await ok('anon_3 (PP) boleh tulis data tenant A serentak',
-    assertSucceeds(tulisData('anon_3', 'skl_A', 'atlet/at3', { nama: 'Aminah' })))
+    assertSucceeds(tulisData('anon_3', 'skl_A', 'atlet/at3', { nama: 'Aminah', kodSekolah: 'SKA01' })))
 
   console.log('\n── 3. Banyak tenant serentak — isolasi kekal ──')
   await ok('anon_9 cipta sesi tenant B',

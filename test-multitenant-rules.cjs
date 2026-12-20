@@ -140,7 +140,7 @@ async function tests() {
 
   console.log('\n─── Test 3: Anonymous DENGAN session doc ───')
   await trySucceed('Anon (session A) boleh tulis pendaftaran Sekolah A',
-    anonDb.doc('tenants/skl_A/kejohanan/k1/pendaftaran/p1').set({ nama: 'Ali' }))
+    anonDb.doc('tenants/skl_A/kejohanan/k1/pendaftaran/p1').set({ nama: 'Ali', kodSekolah: 'KOD_A_001' }))
   await tryFail('Anon (session A) TAK boleh tulis pendaftaran Sekolah B',
     anonDb.doc('tenants/skl_B/kejohanan/k1/pendaftaran/p1').set({ nama: 'hack' }))
   await tryFail('Anon (session A) TAK boleh tulis atlet Sekolah B',

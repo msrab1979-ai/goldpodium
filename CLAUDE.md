@@ -115,7 +115,11 @@ Lubang ditutup: PP boleh BUANG acara yang heatnya sudah dijana (murid kekal dala
   Buang dari Acara disekat; Padam Semua langkau murid berkunci.
 - Ujian: `test-kunci-murid-rules.cjs` 32/32 · `test-kunci-murid-e2e.mjs` 13/13 (emulator rules terbuka:
   `--config` scratchpad + `node --import ./register-loader.mjs`).
-- Nota: sesi PP masih boleh tulis heat/medal_tally/acara (canWriteTenant) — belum diketatkan.
+- **Sesi PP vs pencatat diasingkan (deployed 2026-12-20):** `canWriteTenant` = admin/superadmin + sesi
+  PENCATAT sahaja (heat, acara, medal_tally, mata, rekod, tetapan, sekolah, kejohanan…). `canWritePP`
+  (= canWriteTenant + sesi PP) untuk atlet, pendaftaran, pendaftaran_counter, pengesahan; `milikPP`:
+  sesi PP hanya `kodSekolah` sesi sendiri (doc tanpa kodSekolah ditolak; pengesahan docId = kod).
+  Ujian `test-kunci-murid-rules.cjs` 55/55 + semua suite lain lulus.
 
 ## Senarai Kelas Standard (mod Rumah Sukan, deployed 2026-12-20 — belum uji browser)
 - Admin → Rumah Sukan → panel **📚 Senarai Kelas** (`components/SenaraiKelasPanel.jsx`): nama kelas

@@ -50,11 +50,31 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/tenants/$(schoolId)/users/$(userDocId)).data;
     }
 
-    // Gabungan: sesiapa yang authorized tulis dalam tenant tertentu
+    function sesiDoc(schoolId) {
+      return get(/databases/$(database)/documents/tenants/$(schoolId)/sessions/$(request.auth.uid)).data;
+    }
+    function isSesiPencatat(schoolId) {
+      return sessionExists(schoolId) && sesiDoc(schoolId).role == 'pencatat';
+    }
+    function isSesiPP(schoolId) {
+      return sessionExists(schoolId) && sesiDoc(schoolId).role == 'pengurus';
+    }
+
+    // Tulis data kejohanan (heat, acara, pingat, mata, rekod, tetapan, sekolah…):
+    // admin/superadmin + sesi PENCATAT. Sesi PP TIDAK (dulu PP boleh ubah heat/pingat terus).
     function canWriteTenant(schoolId) {
       return isSuperadmin()
         || isAdminOfSchool(schoolId)
-        || sessionExists(schoolId);
+        || isSesiPencatat(schoolId);
+    }
+
+    // Koleksi yang PP tulis (atlet, pendaftaran, pendaftaran_counter, pengesahan)
+    function canWritePP(schoolId) {
+      return canWriteTenant(schoolId) || isSesiPP(schoolId);
+    }
+    // Sesi PP hanya data sekolah/rumah SENDIRI (kodSekolah sesi). Admin/pencatat: semua.
+    function milikPP(schoolId, kod) {
+      return !isSesiPP(schoolId) || kod == sesiDoc(schoolId).kodSekolah;
     }
 
     // Data peribadi murid (atlet, pendaftaran) — PDPA (KAJIAN-ID-MURID.md F1).
@@ -193,13 +213,17 @@ service cloud.firestore {
     match /tenants/{schoolId}/atlet/{atletId} {
       allow read:   if canReadTenant(schoolId);
       allow create: if isAdminTenant(schoolId)
-        || (canWriteTenant(schoolId) && request.resource.data.get('dikunci', false) == false);
+        || (canWritePP(schoolId) && request.resource.data.get('dikunci', false) == false
+            && milikPP(schoolId, request.resource.data.get('kodSekolah', '')));
       allow update: if isAdminTenant(schoolId)
-        || (canWriteTenant(schoolId)
+        || (canWritePP(schoolId)
+            && milikPP(schoolId, resource.data.get('kodSekolah', ''))
+            && milikPP(schoolId, request.resource.data.get('kodSekolah', ''))
             && request.resource.data.get('dikunci', false) == resource.data.get('dikunci', false)
             && (!atletBerkunci()
                 || !ubahMedan(['nama', 'jantina', 'tarikhLahir', 'tahunLahir', 'noKP', 'atletId', 'noBib', 'kodSekolah'])));
-      allow delete: if isAdminTenant(schoolId) || (canWriteTenant(schoolId) && !atletBerkunci());
+      allow delete: if isAdminTenant(schoolId)
+        || (canWritePP(schoolId) && milikPP(schoolId, resource.data.get('kodSekolah', '')) && !atletBerkunci());
     }
 
     // ─── Kejohanan ────────────────────────────────────────────────────────────
@@ -246,27 +270,31 @@ service cloud.firestore {
     // ─── Pengesahan ───────────────────────────────────────────────────────────
     match /tenants/{schoolId}/kejohanan/{kejId}/pengesahan/{docId} {
       allow read:  if true;
-      allow write: if canWriteTenant(schoolId);
+      allow write: if canWriteTenant(schoolId) || (isSesiPP(schoolId) && milikPP(schoolId, docId));
     }
 
     // ─── Pendaftaran ──────────────────────────────────────────────────────────
     match /tenants/{schoolId}/kejohanan/{kejId}/pendaftaran/{docId} {
       allow read:   if canReadTenant(schoolId);
       allow create: if isAdminTenant(schoolId)
-        || (canWriteTenant(schoolId) && kunciBaru().size() == 0);
+        || (canWritePP(schoolId) && kunciBaru().size() == 0
+            && milikPP(schoolId, request.resource.data.get('kodSekolah', '')));
       allow update: if isAdminTenant(schoolId)
-        || (canWriteTenant(schoolId)
+        || (canWritePP(schoolId)
+            && milikPP(schoolId, resource.data.get('kodSekolah', ''))
+            && milikPP(schoolId, request.resource.data.get('kodSekolah', ''))
             && kunciBaru() == kunciLama()
             && request.resource.data.get('acaraIds', []).hasAll(kunciLama())
             && (kunciLama().size() == 0
                 || !ubahMedan(['namaAtlet', 'nama', 'jantina', 'tarikhLahir', 'noKP', 'atletId', 'noBib', 'kodSekolah'])));
-      allow delete: if isAdminTenant(schoolId) || (canWriteTenant(schoolId) && kunciLama().size() == 0);
+      allow delete: if isAdminTenant(schoolId)
+        || (canWritePP(schoolId) && milikPP(schoolId, resource.data.get('kodSekolah', '')) && kunciLama().size() == 0);
     }
 
     // ─── Pendaftaran counter ──────────────────────────────────────────────────
     match /tenants/{schoolId}/pendaftaran_counter/{docId} {
       allow read:  if true;
-      allow write: if canWriteTenant(schoolId);
+      allow write: if canWritePP(schoolId);
     }
 
     // ─── Subcollection kejohanan lain (kategori, dll) ─────────────────────────

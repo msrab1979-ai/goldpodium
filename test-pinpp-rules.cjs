@@ -105,7 +105,7 @@ async function main() {
   await ok('sesi PP kod sekolah tiada → DITOLAK', assertFails(anon(env, 'b5').doc('tenants/skl_A/sessions/b5').set(sesiPP({ kodSekolah: 'TIADA', pinHash: HASH }))))
   await ok('sesi PP silang tenant → DITOLAK', assertFails(anon(env, 'b6').doc('tenants/skl_B/sessions/b6').set(sesiPP({ schoolId: 'skl_B', pinHash: HASH }))))
   await ok('anon tukar sekolah.pinHash (Lupa PIN awam) → DITOLAK', assertFails(anon(env, 'b7').doc('tenants/skl_A/sekolah/SKA01').update({ pinHash: 'c'.repeat(64) })))
-  await ok('sesi PP sah boleh tulis data tenant', assertSucceeds(anon(env, 'b1').doc('tenants/skl_A/atlet/a1').set({ nama: 'X' })))
+  await ok('sesi PP sah boleh tulis data tenant', assertSucceeds(anon(env, 'b1').doc('tenants/skl_A/atlet/a1').set({ nama: 'X', kodSekolah: 'SKA01' })))
   await ok('sesi pencatat tidak terjejas oleh rules PP', assertFails(anon(env, 'b8').doc('tenants/skl_A/sessions/b8').set({ role: 'pencatat', schoolId: 'skl_A', userDocId: 'tiada', kodAkses: 'X', createdAt: new Date(), expireAt: new Date() })))
   await env.cleanup()
 
