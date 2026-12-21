@@ -8,6 +8,7 @@
   akaun Auth). Butang **🧹 Bersih Sisa** = sisa sekolah lama + tenant hantu (`sessions` tertinggal).
 - SuperadminPanel menu ⋯ baris bawah buka ke atas.
 - Kunci Murid Selepas Jana + Senarai Kelas Standard (lihat seksyen masing-masing) — belum uji browser.
+- Sesi PP diasingkan dari pencatat (rules, 35a30ff). Draf `PROMPT-KOAM-ID-MURID.md` (KOAM buang KP) — tunggu user pilih data lama A/B, BIB, format ID.
 **MENUNGGU USER:** tekan 🧹 Bersih Sisa (hipersis `skl_1797486908775` sessions + SK Sultan Ismail
 hanisnabihah69@gmail.com) → semak Firestore Console `skl_1782634121891` (italik) hilang/rekod bayaran sahaja.
 Skrip `fix-*.mjs` superadmin (ADMIN_PASSWORD) TIDAK lagi jalan — guna tab Chrome superadmin.

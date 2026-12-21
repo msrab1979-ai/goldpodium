@@ -1,5 +1,7 @@
 # Prompt: Buang No KP murid (KOAM / Merentas Desa Daerah)
 
+> KOAM: guna draf khusus `PROMPT-KOAM-ID-MURID.md` (fakta KOAM: atlet/{noKP} doc ID, 608 rujukan).
+
 Hasil pengalaman Goldpodium (2026-12-18 → 19: F0–F3, Fasa A/B login, luar talian, pilot live).
 Guna SATU sesi untuk SATU sistem (KOAM dulu → `/clear` → Merentas Desa).
 
